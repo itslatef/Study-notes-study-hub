@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=11" />
+  <link rel="stylesheet" href="style.css?v=15" />
 </head>
 <body class="bg-[#121212] text-gray-100 h-screen w-screen overflow-hidden flex select-none">
 
@@ -42,12 +42,17 @@
       </button>
     </div>
 
-    <!-- Quick Root Navigation -->
-    <div class="px-3 pt-3 pb-2">
+    <!-- Quick Root & Trash Navigation -->
+    <div class="px-3 pt-3 pb-2 space-y-1">
       <div id="navAllRoot" class="tree-row active">
         <i data-lucide="layout-grid" class="w-4 h-4 text-[#ff6b4a]"></i>
         <span class="flex-1 truncate">All Notes & Folders</span>
         <span id="totalItemsBadge" class="text-xs text-gray-400 bg-white/5 px-2 py-0.5 rounded-full">0</span>
+      </div>
+      <div id="navTrash" class="tree-row">
+        <i data-lucide="trash-2" class="w-4 h-4 text-rose-400"></i>
+        <span class="flex-1 truncate">Trash (7-Day)</span>
+        <span id="trashItemsBadge" class="text-xs text-gray-400 bg-white/5 px-2 py-0.5 rounded-full">0</span>
       </div>
     </div>
 
@@ -87,22 +92,45 @@
         <nav id="breadcrumbBar" class="flex items-center gap-1.5 overflow-x-auto py-1 text-sm font-medium text-gray-300 no-scrollbar"></nav>
       </div>
 
-      <!-- Search & Sync Actions -->
-      <div class="flex items-center gap-2.5">
+      <!-- Search, Select Mode & Sync Actions -->
+      <div class="flex items-center gap-2">
         <div class="relative">
           <i data-lucide="search" class="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
           <input
             id="searchInput"
             type="text"
             placeholder="Search folders & HTML..."
-            class="w-44 sm:w-60 pl-9 pr-3 py-2 rounded-xl bg-[#1e1e1e] border border-white/10 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#ff6b4a]"
+            class="w-40 sm:w-56 pl-9 pr-3 py-2 rounded-xl bg-[#1e1e1e] border border-white/10 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#ff6b4a]"
           />
         </div>
+        <button id="selectModeBtn" type="button" title="Multi-Select Mode" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#1e1e1e] hover:bg-white/10 border border-white/10 text-xs font-medium text-gray-300 hover:text-white transition">
+          <i data-lucide="check-square" class="w-4 h-4 text-[#ff6b4a]"></i>
+          <span class="hidden sm:inline">Select</span>
+        </button>
         <button id="manualSyncBtn" title="Sync Now" class="p-2 rounded-xl bg-[#1e1e1e] hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition">
           <i data-lucide="refresh-cw" class="w-4 h-4"></i>
         </button>
       </div>
     </header>
+
+    <!-- Multi-Select Bulk Action Bar -->
+    <div id="bulkActionBar" class="hidden px-4 md:px-8 py-2.5 bg-[#1b1b1b] border-b border-white/10 items-center justify-between gap-2 flex-wrap z-10">
+      <div class="flex items-center gap-2.5">
+        <span id="selectedCountBadge" class="px-2.5 py-1 rounded-lg bg-[#ff6b4a]/20 border border-[#ff6b4a]/40 text-xs font-semibold text-[#ff6b4a]">0 selected</span>
+        <button id="selectAllBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-medium text-gray-200 transition">Select All</button>
+      </div>
+      <div class="flex items-center gap-2">
+        <button id="bulkMoveBtn" type="button" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-xs font-semibold text-sky-300 transition">
+          <i data-lucide="folder-input" class="w-3.5 h-3.5"></i>
+          <span>Move Selected</span>
+        </button>
+        <button id="bulkDeleteBtn" type="button" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-xs font-semibold text-rose-300 transition">
+          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+          <span>Delete Selected</span>
+        </button>
+        <button id="cancelSelectBtn" type="button" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-medium text-gray-300 transition">Cancel</button>
+      </div>
+    </div>
 
     <!-- Grid Content Area -->
     <section class="flex-1 overflow-y-auto px-4 md:px-8 py-6 pb-28">
@@ -292,6 +320,26 @@
     </div>
   </div>
 
+  <!-- MODAL 4: Move Item(s) Destination Folder Picker -->
+  <div id="moveModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs hidden items-center justify-center p-4">
+    <div class="bg-[#1e1e1e] border border-white/10 rounded-3xl w-full max-w-md p-6 shadow-2xl flex flex-col max-h-[82vh]">
+      <div class="flex items-center justify-between mb-3">
+        <div class="flex items-center gap-2.5">
+          <i data-lucide="folder-input" class="w-5 h-5 text-[#ff6b4a]"></i>
+          <h3 id="moveModalTitle" class="text-lg font-bold text-white">Move to Folder</h3>
+        </div>
+        <button id="closeMoveModalBtn" type="button" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <p id="moveModalSubtitle" class="text-xs text-gray-400 mb-3">Choose a destination folder:</p>
+      <div id="moveFolderList" class="flex-1 overflow-y-auto space-y-1 pr-1 py-1 border-y border-white/10"></div>
+      <div class="flex items-center justify-end gap-2 pt-4">
+        <button type="button" id="cancelMoveBtn" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-sm font-medium text-gray-300">Cancel</button>
+      </div>
+    </div>
+  </div>
+
   <!-- VIEWPORT FULLSCREEN LESSON VIEWER OVERLAY -->
   <div id="viewerOverlay" class="fixed inset-0 w-full h-full z-50 bg-[#121212] hidden">
     <iframe
@@ -362,7 +410,7 @@
     </aside>
   </div>
 
-  <script src="app.js?v=14"></script>
+  <script src="app.js?v=15"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

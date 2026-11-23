@@ -16,6 +16,8 @@ const FOLDER_ICONS = ['','</>','{ }','[ ]','()','=>','!=','&&','||','01','10','â
 const DEFAULT_SYNC_KEY = 'sn-study-hub-itslatef-v1';
 const DB_NAME = 'SamsungNotesStudyHubDB';
 const DB_STORE = 'workspace_state';
+const TRASH_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
+const TRASH_VIEW_ID = '__TRASH__';
 
 const state = {
   items: [],
@@ -26,6 +28,9 @@ const state = {
   editingFolderId: null,
   editingFileId: null,
   viewingFileId: null,
+  selectMode: false,
+  selectedIds: new Set(),
+  movingIds: [],
   selectedColor: FOLDER_COLORS[1].hex,
   selectedIcon: '',
   syncKey: new URLSearchParams(location.search).get('sync') || localStorage.getItem('sn_sync_key') || DEFAULT_SYNC_KEY,
@@ -370,8 +375,15 @@ function subscribeRealtimeCloud() {
 }
 
 // --- Data Helpers ---
+function purgeExpiredTrash() {
+  const now = Date.now();
+  const prevLen = state.items.length;
+  state.items = state.items.filter(item => !item.deletedAt || (now - item.deletedAt) < TRASH_RETENTION_MS);
+  return state.items.length !== prevLen;
+}
+
 function countDirectChildren(folderId) {
-  return state.items.filter(item => item.parentId === folderId).length;
+  return state.items.filter(item => !item.deletedAt && item.parentId === folderId).length;
 }
 
 function getDescendantsIds(folderId) {
@@ -385,6 +397,33 @@ function getDescendantsIds(folderId) {
     }
   }
   return ids;
+}
+
+function getVisibleGridItems() {
+  const isTrash = state.currentFolderId === TRASH_VIEW_ID;
+  const query = state.searchQuery.trim().toLowerCase();
+  return state.items.filter(item => {
+    if (isTrash) {
+      if (!item.deletedAt) return false;
+      if (query) {
+        return (
+          item.name.toLowerCase().includes(query) ||
+          (item.icon && item.icon.toLowerCase().includes(query)) ||
+          (item.url && item.url.toLowerCase().includes(query))
+        );
+      }
+      return true;
+    }
+    if (item.deletedAt) return false;
+    if (query) {
+      return (
+        item.name.toLowerCase().includes(query) ||
+        (item.icon && item.icon.toLowerCase().includes(query)) ||
+        (item.url && item.url.toLowerCase().includes(query))
+      );
+    }
+    return item.parentId === state.currentFolderId;
+  });
 }
 
 function getBreadcrumbTrail(folderId) {
@@ -434,16 +473,24 @@ function escapeAttr(str) {
 function renderSidebarTree() {
   const treeEl = document.getElementById('folderTree');
   const rootNav = document.getElementById('navAllRoot');
+  const trashNav = document.getElementById('navTrash');
   const totalBadge = document.getElementById('totalItemsBadge');
+  const trashBadge = document.getElementById('trashItemsBadge');
 
-  totalBadge.textContent = state.items.length;
+  const activeItems = state.items.filter(i => !i.deletedAt);
+  const trashedItems = state.items.filter(i => Boolean(i.deletedAt));
+
+  totalBadge.textContent = activeItems.length;
+  if (trashBadge) trashBadge.textContent = trashedItems.length;
+
   rootNav.classList.toggle('active', state.currentFolderId === null && !state.viewingFileId);
+  if (trashNav) trashNav.classList.toggle('active', state.currentFolderId === TRASH_VIEW_ID && !state.viewingFileId);
 
-  const folders = state.items
+  const folders = activeItems
     .filter(i => i.type === 'folder')
     .sort((a, b) => a.name.localeCompare(b.name));
 
-  const leaves = state.items
+  const leaves = activeItems
     .filter(i => i.type === 'file' || i.type === 'link')
     .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
 
@@ -509,6 +556,27 @@ function renderSidebarTree() {
 
 function renderBreadcrumbs() {
   const bar = document.getElementById('breadcrumbBar');
+  if (state.currentFolderId === TRASH_VIEW_ID) {
+    const trashedCount = state.items.filter(i => Boolean(i.deletedAt)).length;
+    bar.innerHTML = `
+      <button type="button" data-bc-id="" class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg hover:bg-white/5 text-gray-400 shrink-0 transition">
+        <i data-lucide="home" class="w-4 h-4 text-[#ff6b4a]"></i>
+        <span>All Notes</span>
+      </button>
+      <i data-lucide="chevron-right" class="w-4 h-4 text-gray-600 shrink-0"></i>
+      <span class="flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-rose-300 font-semibold bg-rose-500/10 border border-rose-500/20 shrink-0">
+        <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+        <span>Trash (Auto-purges after 7 days)</span>
+      </span>
+      ${trashedCount > 0 ? `
+        <button type="button" data-empty-trash="1" class="ml-2 px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/30 text-xs font-semibold text-rose-300 shrink-0 transition">
+          Empty Trash
+        </button>
+      ` : ''}
+    `;
+    return;
+  }
+
   const trail = getBreadcrumbTrail(state.currentFolderId);
 
   let html = `
@@ -540,24 +608,34 @@ function renderBreadcrumbs() {
   bar.innerHTML = html;
 }
 
+function renderBulkBar() {
+  const bar = document.getElementById('bulkActionBar');
+  const selectBtn = document.getElementById('selectModeBtn');
+  const countBadge = document.getElementById('selectedCountBadge');
+  if (!bar) return;
+
+  if (state.selectMode && state.currentFolderId !== TRASH_VIEW_ID) {
+    bar.classList.remove('hidden');
+    bar.classList.add('flex');
+    if (countBadge) countBadge.textContent = `${state.selectedIds.size} selected`;
+    if (selectBtn) selectBtn.classList.add('border-[#ff6b4a]', 'text-white', 'bg-[#ff6b4a]/15');
+  } else {
+    bar.classList.add('hidden');
+    bar.classList.remove('flex');
+    if (selectBtn) selectBtn.classList.remove('border-[#ff6b4a]', 'text-white', 'bg-[#ff6b4a]/15');
+  }
+}
+
 function renderGrid() {
   const grid = document.getElementById('itemsGrid');
   const emptyState = document.getElementById('emptyState');
-  const query = state.searchQuery.trim().toLowerCase();
+  const isTrash = state.currentFolderId === TRASH_VIEW_ID;
 
-  let visibleItems = state.items.filter(item => {
-    if (query) {
-      return (
-        item.name.toLowerCase().includes(query) ||
-        (item.icon && item.icon.toLowerCase().includes(query)) ||
-        (item.url && item.url.toLowerCase().includes(query))
-      );
-    }
-    return item.parentId === state.currentFolderId;
-  });
+  let visibleItems = getVisibleGridItems();
 
-  // Sort folders first, then by updatedAt descending
+  // Sort folders first, then by updatedAt/deletedAt descending
   visibleItems.sort((a, b) => {
+    if (isTrash) return (b.deletedAt || 0) - (a.deletedAt || 0);
     if ((a.type === 'folder') !== (b.type === 'folder')) return a.type === 'folder' ? -1 : 1;
     return (b.updatedAt || 0) - (a.updatedAt || 0);
   });
@@ -565,42 +643,137 @@ function renderGrid() {
   if (visibleItems.length === 0) {
     grid.innerHTML = '';
     emptyState.classList.remove('hidden');
+    const emptyTitle = emptyState.querySelector('h2');
+    const emptyDesc = emptyState.querySelector('p');
+    if (emptyTitle && emptyDesc) {
+      if (isTrash) {
+        emptyTitle.textContent = 'Trash is empty';
+        emptyDesc.textContent = 'Deleted items stay here for 7 days before being permanently removed.';
+      } else {
+        emptyTitle.textContent = 'This folder is empty';
+        emptyDesc.innerHTML = 'Tap the <span class="text-[#ff6b4a] font-bold">+</span> button at the bottom right to create a custom study folder or paste an HTML file.';
+      }
+    }
     return;
   }
 
   emptyState.classList.add('hidden');
 
+  if (isTrash) {
+    const now = Date.now();
+    grid.innerHTML = visibleItems
+      .map(item => {
+        const msLeft = Math.max(0, TRASH_RETENTION_MS - (now - (item.deletedAt || now)));
+        const daysLeft = Math.max(1, Math.ceil(msLeft / (24 * 60 * 60 * 1000)));
+        const badgeLabel = item.type === 'folder' ? 'FOLDER' : item.type === 'link' ? 'LINK' : 'HTML';
+        const iconName = item.type === 'folder' ? 'folder' : item.type === 'link' ? 'external-link' : 'file-code-2';
+        return `
+          <div class="sn-file-card group border-rose-500/20">
+            <div class="sn-file-preview-wrap flex flex-col items-center justify-center bg-gradient-to-br from-[#25181a] via-[#1b181c] to-[#161616] p-4">
+              <div class="w-11 h-11 rounded-2xl bg-rose-500/15 border border-rose-400/25 text-rose-300 flex items-center justify-center mb-2">
+                <i data-lucide="${iconName}" class="w-5 h-5"></i>
+              </div>
+              <span class="text-[11px] text-rose-300/90 font-medium">${daysLeft}d left before purge</span>
+              <span class="absolute top-2.5 left-2.5 z-10 px-2 py-0.5 rounded-md bg-black/65 text-[10px] font-semibold text-gray-300 uppercase tracking-wider">
+                ${badgeLabel}
+              </span>
+            </div>
+            <div class="p-3.5 bg-[#1b1b1b] flex flex-col gap-2">
+              <h3 class="font-semibold text-sm text-gray-100 truncate">${escapeHtml(item.name)}</h3>
+              <div class="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  data-restore-item="${item.id}"
+                  class="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/30 text-[11px] font-semibold text-emerald-300 transition"
+                >
+                  <i data-lucide="rotate-ccw" class="w-3 h-3"></i>
+                  <span>Restore</span>
+                </button>
+                <button
+                  type="button"
+                  data-purge-item="${item.id}"
+                  class="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-[11px] font-semibold text-rose-300 transition"
+                >
+                  <i data-lucide="trash-2" class="w-3 h-3"></i>
+                  <span>Delete Forever</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+    return;
+  }
+
   grid.innerHTML = visibleItems
     .map(item => {
+      const isSelected = state.selectedIds.has(item.id);
+      const selectBadge = state.selectMode
+        ? `
+          <button
+            type="button"
+            data-toggle-select="${item.id}"
+            class="absolute top-2.5 left-2.5 z-30 w-7 h-7 rounded-lg flex items-center justify-center border transition ${
+              isSelected
+                ? 'bg-[#ff6b4a] border-white text-white shadow-lg'
+                : 'bg-black/65 border-white/30 text-transparent hover:border-white'
+            }"
+          >
+            <i data-lucide="check" class="w-4 h-4"></i>
+          </button>
+        `
+        : '';
+
       if (item.type === 'folder') {
         const count = countDirectChildren(item.id);
         const bg = item.color || '#ff5733';
         const icon = item.icon ?? '';
+        const menuOpen = state.openMenuFileId === item.id;
 
         return `
-          <div class="sn-folder-card" style="background: linear-gradient(145deg, ${bg}, ${bg}dd);" data-open-folder="${item.id}">
-            <!-- Top Row: Item Count at Top-Left + Edit/Delete Actions -->
-            <div class="relative z-10 flex items-center justify-between">
-              <span class="inline-flex items-center justify-center min-w-[28px] h-7 px-2.5 rounded-full bg-black/25 backdrop-blur-xs text-white font-bold text-xs shadow-xs">
+          <div class="sn-folder-card ${isSelected ? 'sn-selected-card' : ''}" style="background: linear-gradient(145deg, ${bg}, ${bg}dd);" data-open-folder="${item.id}">
+            ${selectBadge}
+            <!-- Top Row: Item Count at Top-Left + 3-Dots / Quick Actions -->
+            <div class="relative z-20 flex items-center justify-between">
+              <span class="${state.selectMode ? 'ml-8' : ''} inline-flex items-center justify-center min-w-[28px] h-7 px-2.5 rounded-full bg-black/25 backdrop-blur-xs text-white font-bold text-xs shadow-xs">
                 ${count}
               </span>
-              <div class="sn-card-actions flex items-center gap-1 mr-16">
+              <div class="relative mr-14">
                 <button
                   type="button"
-                  title="Edit Folder"
-                  data-edit-folder="${item.id}"
-                  class="w-7 h-7 rounded-full bg-black/30 hover:bg-black/50 text-white flex items-center justify-center transition"
+                  title="Folder Actions"
+                  data-file-menu="${item.id}"
+                  class="w-7 h-7 rounded-full bg-black/35 hover:bg-black/60 text-white flex items-center justify-center transition"
                 >
-                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                  <i data-lucide="more-vertical" class="w-3.5 h-3.5"></i>
                 </button>
-                <button
-                  type="button"
-                  title="Delete Folder"
-                  data-delete-item="${item.id}"
-                  class="w-7 h-7 rounded-full bg-black/30 hover:bg-rose-600/80 text-white flex items-center justify-center transition"
-                >
-                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                </button>
+                <div class="${menuOpen ? 'flex' : 'hidden'} flex-col w-36 mt-1.5 right-0 absolute rounded-xl bg-[#222222] border border-white/15 shadow-2xl overflow-hidden z-30">
+                  <button
+                    type="button"
+                    data-edit-folder="${item.id}"
+                    class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-amber-300 hover:bg-white/10 text-left transition"
+                  >
+                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                    <span>Edit Folder</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-move-item="${item.id}"
+                    class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-sky-300 hover:bg-white/10 text-left border-t border-white/5 transition"
+                  >
+                    <i data-lucide="folder-input" class="w-3.5 h-3.5"></i>
+                    <span>Move</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-delete-item="${item.id}"
+                    class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-400 hover:bg-rose-500/20 text-left border-t border-white/5 transition"
+                  >
+                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                    <span>Move to Trash</span>
+                  </button>
+                </div>
               </div>
             </div>
 
@@ -626,7 +799,8 @@ function renderGrid() {
           hostLabel = item.url || '';
         }
         return `
-          <div class="sn-file-card group" data-open-link="${escapeAttr(item.url)}">
+          <div class="sn-file-card group ${isSelected ? 'sn-selected-card' : ''}" data-open-link="${escapeAttr(item.url)}" data-card-id="${item.id}">
+            ${selectBadge}
             <div class="sn-file-preview-wrap flex flex-col items-center justify-center bg-gradient-to-br from-[#182620] via-[#161c24] to-[#1a1a1a] p-4">
               <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-400/25 text-emerald-400 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
                 <i data-lucide="external-link" class="w-6 h-6"></i>
@@ -645,22 +819,30 @@ function renderGrid() {
                   <button
                     type="button"
                     data-edit-link="${item.id}"
-                    class="flex items-center gap-2 px-3 py-2.5 text-xs font-medium text-emerald-300 hover:bg-white/10 text-left transition"
+                    class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-emerald-300 hover:bg-white/10 text-left transition"
                   >
                     <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
                     <span>Edit Link</span>
                   </button>
                   <button
                     type="button"
+                    data-move-item="${item.id}"
+                    class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-sky-300 hover:bg-white/10 text-left border-t border-white/5 transition"
+                  >
+                    <i data-lucide="folder-input" class="w-3.5 h-3.5"></i>
+                    <span>Move</span>
+                  </button>
+                  <button
+                    type="button"
                     data-delete-item="${item.id}"
-                    class="flex items-center gap-2 px-3 py-2.5 text-xs font-medium text-rose-400 hover:bg-rose-500/20 text-left border-t border-white/5 transition"
+                    class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-400 hover:bg-rose-500/20 text-left border-t border-white/5 transition"
                   >
                     <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                    <span>Delete</span>
+                    <span>Move to Trash</span>
                   </button>
                 </div>
               </div>
-              <span class="absolute top-2.5 left-2.5 z-10 px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-xs text-[10px] font-semibold text-emerald-300 uppercase tracking-wider">
+              <span class="${state.selectMode ? 'left-11' : 'left-2.5'} absolute top-2.5 z-10 px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-xs text-[10px] font-semibold text-emerald-300 uppercase tracking-wider">
                 LINK
               </span>
             </div>
@@ -675,10 +857,11 @@ function renderGrid() {
         `;
       }
 
-      // File Card with 3-dots (...) menu for Edit Code & Delete
+      // File Card with 3-dots (...) menu for Edit Code, Move & Delete
       const menuOpen = state.openMenuFileId === item.id;
       return `
-        <div class="sn-file-card group" data-open-file="${item.id}">
+        <div class="sn-file-card group ${isSelected ? 'sn-selected-card' : ''}" data-open-file="${item.id}">
+          ${selectBadge}
           <div class="sn-file-preview-wrap">
             <iframe
               class="sn-file-preview-iframe"
@@ -699,22 +882,30 @@ function renderGrid() {
                 <button
                   type="button"
                   data-edit-file="${item.id}"
-                  class="flex items-center gap-2 px-3 py-2.5 text-xs font-medium text-sky-300 hover:bg-white/10 text-left transition"
+                  class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-sky-300 hover:bg-white/10 text-left transition"
                 >
                   <i data-lucide="code-2" class="w-3.5 h-3.5"></i>
                   <span>Edit Code</span>
                 </button>
                 <button
                   type="button"
+                  data-move-item="${item.id}"
+                  class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-amber-300 hover:bg-white/10 text-left border-t border-white/5 transition"
+                >
+                  <i data-lucide="folder-input" class="w-3.5 h-3.5"></i>
+                  <span>Move</span>
+                </button>
+                <button
+                  type="button"
                   data-delete-item="${item.id}"
-                  class="flex items-center gap-2 px-3 py-2.5 text-xs font-medium text-rose-400 hover:bg-rose-500/20 text-left border-t border-white/5 transition"
+                  class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-400 hover:bg-rose-500/20 text-left border-t border-white/5 transition"
                 >
                   <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                  <span>Delete</span>
+                  <span>Move to Trash</span>
                 </button>
               </div>
             </div>
-            <span class="absolute top-2.5 left-2.5 z-10 px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-xs text-[10px] font-semibold text-amber-300 uppercase tracking-wider">
+            <span class="${state.selectMode ? 'left-11' : 'left-2.5'} absolute top-2.5 z-10 px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-xs text-[10px] font-semibold text-amber-300 uppercase tracking-wider">
               HTML
             </span>
           </div>
@@ -732,8 +923,10 @@ function renderGrid() {
 }
 
 function renderAll() {
+  purgeExpiredTrash();
   renderSidebarTree();
   renderBreadcrumbs();
+  renderBulkBar();
   renderGrid();
   if (window.lucide) {
     window.lucide.createIcons();
@@ -815,7 +1008,7 @@ async function ensureMathAndMarkdownLoaded() {
 ensureMathAndMarkdownLoaded();
 
 if ('caches' in window) {
-  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v14').forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v15').forEach(k => caches.delete(k))).catch(() => {});
 }
 
 function formatAIChatResponse(raw) {
@@ -904,7 +1097,9 @@ function pushHistoryState() {
 function navigateToFolder(folderId) {
   if (state.currentFolderId === folderId) return;
   state.currentFolderId = folderId;
-  if (folderId) expandAncestors(folderId);
+  state.selectedIds.clear();
+  if (folderId === TRASH_VIEW_ID) state.selectMode = false;
+  if (folderId && folderId !== TRASH_VIEW_ID) expandAncestors(folderId);
   pushHistoryState();
   renderAll();
 }
@@ -1037,6 +1232,191 @@ function closeCloudModalDom() {
   if (state.activeModal === 'cloud') state.activeModal = null;
 }
 
+function closeMoveModalDom() {
+  const moveModal = document.getElementById('moveModal');
+  if (!moveModal) return;
+  moveModal.classList.add('hidden');
+  moveModal.classList.remove('flex');
+  state.movingIds = [];
+  if (state.activeModal === 'move') state.activeModal = null;
+}
+
+function closeMoveModal() {
+  if (state.activeModal === 'move') {
+    history.back();
+  } else {
+    closeMoveModalDom();
+  }
+}
+
+function openMoveModal(itemIds) {
+  const validIds = (Array.isArray(itemIds) ? itemIds : [itemIds]).filter(Boolean);
+  if (validIds.length === 0) return;
+  state.openMenuFileId = null;
+  state.movingIds = validIds;
+
+  const moveModal = document.getElementById('moveModal');
+  const titleEl = document.getElementById('moveModalTitle');
+  const subtitleEl = document.getElementById('moveModalSubtitle');
+  const listEl = document.getElementById('moveFolderList');
+  if (!moveModal || !listEl) return;
+
+  if (validIds.length === 1) {
+    const single = state.items.find(i => i.id === validIds[0]);
+    titleEl.textContent = 'Move Item';
+    subtitleEl.textContent = single ? `Choose destination for "${single.name}":` : 'Choose destination folder:';
+  } else {
+    titleEl.textContent = `Move ${validIds.length} Items`;
+    subtitleEl.textContent = `Choose destination folder for ${validIds.length} selected items:`;
+  }
+
+  // Exclude any folder being moved and its descendants
+  const excludedIds = new Set();
+  for (const id of validIds) {
+    const item = state.items.find(i => i.id === id);
+    if (item && item.type === 'folder') {
+      getDescendantsIds(item.id).forEach(d => excludedIds.add(d));
+    }
+  }
+
+  const activeFolders = state.items
+    .filter(i => !i.deletedAt && i.type === 'folder' && !excludedIds.has(i.id))
+    .sort((a, b) => a.name.localeCompare(b.name));
+
+  function buildFolderOptions(parentId, depth = 0) {
+    const children = activeFolders.filter(f => f.parentId === parentId);
+    return children
+      .map(f => {
+        const pad = 12 + depth * 16;
+        return `
+          <button
+            type="button"
+            data-move-dest="${f.id}"
+            style="padding-left: ${pad}px"
+            class="w-full flex items-center gap-2.5 pr-3 py-2.5 rounded-xl hover:bg-white/10 text-left text-sm text-gray-200 transition"
+          >
+            <span class="w-3 h-3 rounded-sm shrink-0" style="background-color: ${f.color || '#ff6b4a'}"></span>
+            <span class="flex-1 truncate font-medium">${escapeHtml(f.name)}</span>
+            <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500"></i>
+          </button>
+          ${buildFolderOptions(f.id, depth + 1)}
+        `;
+      })
+      .join('');
+  }
+
+  listEl.innerHTML = `
+    <button
+      type="button"
+      data-move-dest="__ROOT__"
+      class="w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl hover:bg-white/10 text-left text-sm text-white font-semibold transition"
+    >
+      <i data-lucide="home" class="w-4 h-4 text-[#ff6b4a] shrink-0"></i>
+      <span class="flex-1 truncate">All Notes (Root Workspace)</span>
+      <i data-lucide="chevron-right" class="w-4 h-4 text-gray-500"></i>
+    </button>
+    ${buildFolderOptions(null, 0)}
+  `;
+
+  moveModal.classList.remove('hidden');
+  moveModal.classList.add('flex');
+  state.activeModal = 'move';
+  pushHistoryState();
+  if (window.lucide) window.lucide.createIcons();
+}
+
+async function applyMoveToFolder(destFolderId) {
+  const targetParent = destFolderId === '__ROOT__' ? null : destFolderId;
+  const movingSet = new Set(state.movingIds);
+  if (movingSet.size === 0) return;
+
+  const now = Date.now();
+  state.items.forEach(item => {
+    if (movingSet.has(item.id)) {
+      item.parentId = targetParent;
+      item.updatedAt = now;
+    }
+  });
+
+  if (targetParent) state.expandedFolders.add(targetParent);
+  state.selectedIds.clear();
+  state.selectMode = false;
+  state.updatedAt = now;
+  closeMoveModal();
+  renderAll();
+  await pushToCloud();
+}
+
+async function moveItemsToTrash(itemIds) {
+  const ids = (Array.isArray(itemIds) ? itemIds : [itemIds]).filter(Boolean);
+  if (ids.length === 0) return;
+
+  const allToTrash = new Set();
+  for (const id of ids) {
+    const item = state.items.find(i => i.id === id);
+    if (!item) continue;
+    if (item.type === 'folder') {
+      getDescendantsIds(id).forEach(d => allToTrash.add(d));
+    } else {
+      allToTrash.add(id);
+    }
+  }
+
+  const now = Date.now();
+  state.items.forEach(item => {
+    if (allToTrash.has(item.id) && !item.deletedAt) {
+      item.deletedAt = now;
+      item.updatedAt = now;
+    }
+  });
+
+  ids.forEach(id => state.selectedIds.delete(id));
+  if (state.selectedIds.size === 0) state.selectMode = false;
+  state.updatedAt = now;
+  renderAll();
+  await pushToCloud();
+}
+
+async function restoreItemFromTrash(itemId) {
+  const target = state.items.find(i => i.id === itemId);
+  if (!target) return;
+
+  const idsToRestore = new Set(target.type === 'folder' ? getDescendantsIds(itemId) : [itemId]);
+  const now = Date.now();
+
+  // If the restored item's parent doesn't exist or is still in Trash, restore it to Root
+  const parentItem = target.parentId ? state.items.find(i => i.id === target.parentId) : null;
+  if (!parentItem || (parentItem.deletedAt && !idsToRestore.has(parentItem.id))) {
+    target.parentId = null;
+  }
+
+  state.items.forEach(item => {
+    if (idsToRestore.has(item.id)) {
+      delete item.deletedAt;
+      item.updatedAt = now;
+    }
+  });
+
+  state.updatedAt = now;
+  renderAll();
+  await pushToCloud();
+}
+
+async function purgeItemForever(itemId) {
+  const target = state.items.find(i => i.id === itemId);
+  if (!target) return;
+  const typeLabel = target.type === 'folder' ? 'folder (and all items inside it)' : target.type === 'link' ? 'link' : 'HTML file';
+  if (!window.confirm(`Permanently delete the ${typeLabel} "${target.name}" forever? This cannot be undone.`)) {
+    return;
+  }
+
+  const idsToRemove = target.type === 'folder' ? getDescendantsIds(itemId) : [itemId];
+  state.items = state.items.filter(i => !idsToRemove.includes(i.id));
+  state.updatedAt = Date.now();
+  renderAll();
+  await pushToCloud();
+}
+
 function openViewer(fileId, fromHistory = false) {
   const file = state.items.find(i => i.id === fileId && i.type === 'file');
   if (!file) return;
@@ -1136,15 +1516,16 @@ async function openLinkPrompt(linkId = null) {
     existing.url = finalUrl;
     existing.updatedAt = now;
   } else {
+    const targetParent = state.currentFolderId === TRASH_VIEW_ID ? null : state.currentFolderId;
     state.items.push({
       id: 'lnk-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-      parentId: state.currentFolderId,
+      parentId: targetParent,
       type: 'link',
       name: finalTitle,
       url: finalUrl,
       updatedAt: now
     });
-    if (state.currentFolderId) state.expandedFolders.add(state.currentFolderId);
+    if (targetParent) state.expandedFolders.add(targetParent);
   }
 
   state.updatedAt = now;
@@ -1180,6 +1561,7 @@ async function initApp() {
       closeFolderModalDom();
       closeFileModalDom();
       closeCloudModalDom();
+      closeMoveModalDom();
     }
 
     // 2. Close or open file viewer based on history state
@@ -1209,6 +1591,14 @@ async function initApp() {
     navigateToFolder(null);
     toggleMobileSidebar(false);
   });
+
+  const navTrashEl = document.getElementById('navTrash');
+  if (navTrashEl) {
+    navTrashEl.addEventListener('click', () => {
+      navigateToFolder(TRASH_VIEW_ID);
+      toggleMobileSidebar(false);
+    });
+  }
 
   document.getElementById('folderTree').addEventListener('click', (e) => {
     const toggleBtn = e.target.closest('[data-toggle-id]');
@@ -1252,16 +1642,108 @@ async function initApp() {
     }
   });
 
-  // Breadcrumb navigation
-  document.getElementById('breadcrumbBar').addEventListener('click', (e) => {
+  // Breadcrumb navigation & Empty Trash
+  document.getElementById('breadcrumbBar').addEventListener('click', async (e) => {
+    const emptyTrashBtn = e.target.closest('[data-empty-trash]');
+    if (emptyTrashBtn) {
+      const trashedCount = state.items.filter(i => Boolean(i.deletedAt)).length;
+      if (trashedCount > 0 && window.confirm(`Permanently delete all ${trashedCount} item(s) in Trash forever?`)) {
+        state.items = state.items.filter(i => !i.deletedAt);
+        state.updatedAt = Date.now();
+        renderAll();
+        await pushToCloud();
+      }
+      return;
+    }
     const btn = e.target.closest('[data-bc-id]');
     if (!btn) return;
     const id = btn.getAttribute('data-bc-id') || null;
     navigateToFolder(id);
   });
 
-  // Main Grid interactions (open folder, open file, open link, 3-dots menu, edit, delete)
+  // Multi-Select Mode & Bulk Actions
+  const toggleItemSelection = (id) => {
+    if (!id) return;
+    if (state.selectedIds.has(id)) {
+      state.selectedIds.delete(id);
+    } else {
+      state.selectedIds.add(id);
+    }
+    renderBulkBar();
+    renderGrid();
+    if (window.lucide) window.lucide.createIcons();
+  };
+
+  document.getElementById('selectModeBtn').addEventListener('click', () => {
+    if (state.currentFolderId === TRASH_VIEW_ID) return;
+    state.selectMode = !state.selectMode;
+    if (!state.selectMode) state.selectedIds.clear();
+    renderAll();
+  });
+
+  document.getElementById('cancelSelectBtn').addEventListener('click', () => {
+    state.selectMode = false;
+    state.selectedIds.clear();
+    renderAll();
+  });
+
+  document.getElementById('selectAllBtn').addEventListener('click', () => {
+    const visible = getVisibleGridItems();
+    const allSelected = visible.length > 0 && visible.every(i => state.selectedIds.has(i.id));
+    if (allSelected) {
+      visible.forEach(i => state.selectedIds.delete(i.id));
+    } else {
+      visible.forEach(i => state.selectedIds.add(i.id));
+    }
+    renderAll();
+  });
+
+  document.getElementById('bulkMoveBtn').addEventListener('click', () => {
+    if (state.selectedIds.size === 0) return;
+    openMoveModal([...state.selectedIds]);
+  });
+
+  document.getElementById('bulkDeleteBtn').addEventListener('click', async () => {
+    const count = state.selectedIds.size;
+    if (count === 0) return;
+    if (!window.confirm(`Move ${count} selected item(s) to Trash? (Items in Trash auto-purge after 7 days)`)) {
+      return;
+    }
+    await moveItemsToTrash([...state.selectedIds]);
+  });
+
+  document.getElementById('closeMoveModalBtn').addEventListener('click', closeMoveModal);
+  document.getElementById('cancelMoveBtn').addEventListener('click', closeMoveModal);
+  document.getElementById('moveFolderList').addEventListener('click', async (e) => {
+    const destBtn = e.target.closest('[data-move-dest]');
+    if (!destBtn) return;
+    const destId = destBtn.getAttribute('data-move-dest');
+    await applyMoveToFolder(destId);
+  });
+
+  // Main Grid interactions (open folder, open file, open link, 3-dots menu, edit, move, trash, restore)
   document.getElementById('itemsGrid').addEventListener('click', async (e) => {
+    const selectToggleBtn = e.target.closest('[data-toggle-select]');
+    if (selectToggleBtn) {
+      e.stopPropagation();
+      toggleItemSelection(selectToggleBtn.getAttribute('data-toggle-select'));
+      return;
+    }
+
+    const restoreBtn = e.target.closest('[data-restore-item]');
+    if (restoreBtn) {
+      e.stopPropagation();
+      await restoreItemFromTrash(restoreBtn.getAttribute('data-restore-item'));
+      return;
+    }
+
+    const purgeBtn = e.target.closest('[data-purge-item]');
+    if (purgeBtn) {
+      e.stopPropagation();
+      await purgeItemForever(purgeBtn.getAttribute('data-purge-item'));
+      return;
+    }
+
     const menuBtn = e.target.closest('[data-file-menu]');
     if (menuBtn) {
       e.stopPropagation();
@@ -1293,6 +1775,13 @@ async function initApp() {
       return;
     }
 
+    const moveBtn = e.target.closest('[data-move-item]');
+    if (moveBtn) {
+      e.stopPropagation();
+      openMoveModal([moveBtn.getAttribute('data-move-item')]);
+      return;
+    }
+
     const deleteBtn = e.target.closest('[data-delete-item]');
     if (deleteBtn) {
       e.stopPropagation();
@@ -1302,17 +1791,25 @@ async function initApp() {
       if (!targetItem) return;
 
       const typeLabel = targetItem.type === 'folder' ? 'folder (and all items inside it)' : targetItem.type === 'link' ? 'link' : 'HTML file';
-      if (!window.confirm(`Are you sure you want to delete the ${typeLabel} "${targetItem.name}"?`)) {
+      if (!window.confirm(`Move the ${typeLabel} "${targetItem.name}" to Trash?`)) {
         renderGrid();
         if (window.lucide) window.lucide.createIcons();
         return;
       }
 
-      const idsToRemove = targetItem.type === 'folder' ? getDescendantsIds(targetId) : [targetId];
-      state.items = state.items.filter(i => !idsToRemove.includes(i.id));
-      state.updatedAt = Date.now();
-      renderAll();
-      await pushToCloud();
+      await moveItemsToTrash([targetId]);
+      return;
+    }
+
+    if (state.selectMode) {
+      const cardEl = e.target.closest('[data-open-folder], [data-open-file], [data-card-id]');
+      if (cardEl) {
+        const cardId =
+          cardEl.getAttribute('data-open-folder') ||
+          cardEl.getAttribute('data-open-file') ||
+          cardEl.getAttribute('data-card-id');
+        toggleItemSelection(cardId);
+      }
       return;
     }
 
@@ -1420,9 +1917,10 @@ async function initApp() {
         folder.updatedAt = Date.now();
       }
     } else {
+      const targetParent = state.currentFolderId === TRASH_VIEW_ID ? null : state.currentFolderId;
       const newFolder = {
         id: 'fld-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-        parentId: state.currentFolderId,
+        parentId: targetParent,
         type: 'folder',
         name,
         color: state.selectedColor,
@@ -1431,7 +1929,7 @@ async function initApp() {
         updatedAt: Date.now()
       };
       state.items.push(newFolder);
-      if (state.currentFolderId) state.expandedFolders.add(state.currentFolderId);
+      if (targetParent) state.expandedFolders.add(targetParent);
     }
 
     state.updatedAt = Date.now();
@@ -1468,9 +1966,10 @@ async function initApp() {
         document.getElementById('viewerIframe').srcdoc = htmlContent;
       }
     } else {
+      const targetParent = state.currentFolderId === TRASH_VIEW_ID ? null : state.currentFolderId;
       const newFile = {
         id: 'fil-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
-        parentId: state.currentFolderId,
+        parentId: targetParent,
         type: 'file',
         name: finalName,
         color: '',
@@ -1479,6 +1978,7 @@ async function initApp() {
         updatedAt: Date.now()
       };
       state.items.push(newFile);
+      if (targetParent) state.expandedFolders.add(targetParent);
     }
 
     state.updatedAt = Date.now();

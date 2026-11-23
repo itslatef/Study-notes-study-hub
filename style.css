@@ -131,6 +131,11 @@ body {
   box-shadow: 0 14px 30px rgba(0, 0, 0, 0.48);
 }
 
+.sn-selected-card {
+  outline: 2.5px solid #ff6b4a;
+  outline-offset: 2px;
+}
+
 .sn-file-preview-wrap {
   position: relative;
   flex: 1;
