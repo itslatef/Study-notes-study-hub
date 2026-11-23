@@ -740,17 +740,6 @@ function renderAll() {
   }
 }
 
-// --- Admin PIN Protection ---
-function requireAdminPin() {
-  const expectedPin = localStorage.getItem('study_notes_admin_pin') || '3008';
-  const entered = prompt('Enter Admin PIN:');
-  if (entered !== expectedPin) {
-    alert('Access Denied');
-    return false;
-  }
-  return true;
-}
-
 // --- Embedded AI Copilot Sidebar (OpenRouter) ---
 const DEFAULT_KEY = 'sk-or-v1-' + '044d11b4ce4b342f8bdd8aee59a493a40cf0bd0341ed037b82d01cf8c235c874';
 state.chatHistory = {};
@@ -826,7 +815,7 @@ async function ensureMathAndMarkdownLoaded() {
 ensureMathAndMarkdownLoaded();
 
 if ('caches' in window) {
-  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v12').forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v14').forEach(k => caches.delete(k))).catch(() => {});
 }
 
 function formatAIChatResponse(raw) {
@@ -950,7 +939,6 @@ function renderFolderPickers() {
 
 // --- Modals & Viewers ---
 function openFolderModal(folderId = null) {
-  if (!requireAdminPin()) return;
   state.editingFolderId = folderId;
   state.openMenuFileId = null;
   const modal = document.getElementById('folderModal');
@@ -996,7 +984,6 @@ function closeFolderModal() {
 }
 
 function openFileModal(fileId = null) {
-  if (!requireAdminPin()) return;
   state.editingFileId = fileId;
   state.openMenuFileId = null;
   const modal = document.getElementById('fileModal');
@@ -1117,7 +1104,6 @@ function toggleMobileSidebar(show) {
 
 async function openLinkPrompt(linkId = null) {
   state.openMenuFileId = null;
-  if (!requireAdminPin()) return;
 
   const existing = linkId ? state.items.find(i => i.id === linkId && i.type === 'link') : null;
   const rawUrl = window.prompt('Enter Target URL (e.g. Gemini share link or website):', existing ? existing.url : 'https://');
@@ -1311,10 +1297,16 @@ async function initApp() {
     if (deleteBtn) {
       e.stopPropagation();
       state.openMenuFileId = null;
-      if (!requireAdminPin()) return;
       const targetId = deleteBtn.getAttribute('data-delete-item');
       const targetItem = state.items.find(i => i.id === targetId);
       if (!targetItem) return;
+
+      const typeLabel = targetItem.type === 'folder' ? 'folder (and all items inside it)' : targetItem.type === 'link' ? 'link' : 'HTML file';
+      if (!window.confirm(`Are you sure you want to delete the ${typeLabel} "${targetItem.name}"?`)) {
+        renderGrid();
+        if (window.lucide) window.lucide.createIcons();
+        return;
+      }
 
       const idsToRemove = targetItem.type === 'folder' ? getDescendantsIds(targetId) : [targetId];
       state.items = state.items.filter(i => !idsToRemove.includes(i.id));
@@ -1654,7 +1646,6 @@ async function initApp() {
 
   document.getElementById('cloudForm').addEventListener('submit', async (e) => {
     e.preventDefault();
-    if (!requireAdminPin()) return;
     const newKey = document.getElementById('syncKeyInput').value.trim() || DEFAULT_SYNC_KEY;
     const newFb = document.getElementById('firebaseUrlInput').value.trim();
 
