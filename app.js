@@ -254,8 +254,9 @@ function mergeItemLists(localItems, remoteItems) {
 }
 
 async function applyRemoteSnapshot(remoteItems, remoteUpdatedAt, remoteKey = null, remoteRev = null) {
-  const hadPending = state.hasPendingPush;
-  if (hadPending) {
+  const isUnsyncedLocalData = !state.lastCloudKey && (state.updatedAt || 0) > 1 && state.items.length > 0;
+  const shouldMerge = state.hasPendingPush || isUnsyncedLocalData;
+  if (shouldMerge) {
     state.items = mergeItemLists(state.items, remoteItems);
     state.updatedAt = Math.max(Date.now(), state.updatedAt || 0, remoteUpdatedAt || 0);
   } else {
@@ -274,7 +275,7 @@ async function applyRemoteSnapshot(remoteItems, remoteUpdatedAt, remoteKey = nul
   });
   renderAll();
 
-  if (hadPending) {
+  if (shouldMerge) {
     await pushToCloud();
   }
 }
@@ -1170,7 +1171,7 @@ async function ensureMathAndMarkdownLoaded() {
 ensureMathAndMarkdownLoaded();
 
 if ('caches' in window) {
-  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v16').forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v17').forEach(k => caches.delete(k))).catch(() => {});
 }
 
 function formatAIChatResponse(raw) {
