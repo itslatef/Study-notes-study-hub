@@ -36,7 +36,12 @@ const state = {
   syncKey: new URLSearchParams(location.search).get('sync') || localStorage.getItem('sn_sync_key') || DEFAULT_SYNC_KEY,
   firebaseUrl: localStorage.getItem('sn_firebase_url') || '',
   lastCloudKey: null,
-  sse: null
+  lastRev: null,
+  hasPendingPush: false,
+  isPulling: false,
+  sse: null,
+  sseReconnectTimer: null,
+  pollTimer: null
 };
 
 // --- Starter Seed Data ---
@@ -230,12 +235,67 @@ function getTopicName() {
   return `sn_study_cloud_${clean}`;
 }
 
+function generateRevId() {
+  return `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+}
+
+function mergeItemLists(localItems, remoteItems) {
+  const byId = new Map();
+  for (const item of remoteItems) {
+    byId.set(item.id, item);
+  }
+  for (const item of localItems) {
+    const existing = byId.get(item.id);
+    if (!existing || (item.updatedAt || 0) >= (existing.updatedAt || 0)) {
+      byId.set(item.id, item);
+    }
+  }
+  return Array.from(byId.values());
+}
+
+async function applyRemoteSnapshot(remoteItems, remoteUpdatedAt, remoteKey = null, remoteRev = null) {
+  const hadPending = state.hasPendingPush;
+  if (hadPending) {
+    state.items = mergeItemLists(state.items, remoteItems);
+    state.updatedAt = Math.max(Date.now(), state.updatedAt || 0, remoteUpdatedAt || 0);
+  } else {
+    state.items = remoteItems;
+    state.updatedAt = remoteUpdatedAt || Date.now();
+  }
+  if (remoteKey) state.lastCloudKey = remoteKey;
+  if (remoteRev) state.lastRev = remoteRev;
+
+  await writeLocalState({
+    items: state.items,
+    updatedAt: state.updatedAt,
+    lastCloudKey: state.lastCloudKey,
+    lastRev: state.lastRev,
+    hasPendingPush: state.hasPendingPush
+  });
+  renderAll();
+
+  if (hadPending) {
+    await pushToCloud();
+  }
+}
+
 async function pushToCloud() {
+  state.updatedAt = Math.max(Date.now(), (state.updatedAt || 0) + 1);
+  const rev = generateRevId();
+  state.lastRev = rev;
+  state.hasPendingPush = true;
+
   const payload = {
     items: state.items,
-    updatedAt: state.updatedAt
+    updatedAt: state.updatedAt,
+    rev
   };
-  await writeLocalState(payload);
+  await writeLocalState({
+    ...payload,
+    lastCloudKey: state.lastCloudKey,
+    lastRev: state.lastRev,
+    hasPendingPush: true
+  });
   setSyncIndicator('syncing');
 
   try {
@@ -247,24 +307,36 @@ async function pushToCloud() {
         body: JSON.stringify(payload)
       });
       if (!res.ok) throw new Error('Firebase PUT failed');
+      state.hasPendingPush = false;
+      await writeLocalState({
+        ...payload,
+        lastCloudKey: state.lastCloudKey,
+        lastRev: state.lastRev,
+        hasPendingPush: false
+      });
       setSyncIndicator('online', 'Synced (Firebase)');
       return;
     }
 
-    // Zero-config Cloud KV: store full JSON in Bytebin + broadcast pointer to Ntfy room
-    const blobRes = await fetch('https://bytebin.lucko.me/post', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+    // Zero-config Cloud Sync: upload JSON snapshot directly to Ntfy as an atomic attachment
+    const topic = getTopicName();
+    const ntfyRes = await fetch(`https://ntfy.sh/${topic}`, {
+      method: 'PUT',
+      headers: {
+        'Filename': 'state.json'
+      },
       body: JSON.stringify(payload)
     });
-    if (!blobRes.ok) throw new Error('Cloud KV POST failed');
-    const { key } = await blobRes.json();
-    state.lastCloudKey = key;
+    if (!ntfyRes.ok) throw new Error('Ntfy PUT failed');
+    const ntfyEvt = await ntfyRes.json();
 
-    const topic = getTopicName();
-    await fetch(`https://ntfy.sh/${topic}`, {
-      method: 'POST',
-      body: JSON.stringify({ key, updatedAt: state.updatedAt })
+    state.lastCloudKey = ntfyEvt.id || rev;
+    state.hasPendingPush = false;
+    await writeLocalState({
+      ...payload,
+      lastCloudKey: state.lastCloudKey,
+      lastRev: state.lastRev,
+      hasPendingPush: false
     });
 
     setSyncIndicator('online', 'Cloud Synced');
@@ -273,19 +345,31 @@ async function pushToCloud() {
   }
 }
 
-async function pullFromCloud() {
-  setSyncIndicator('syncing', 'Checking Cloud...');
+async function pullFromCloud(silent = false) {
+  if (state.isPulling) return;
+  state.isPulling = true;
+  if (!silent) setSyncIndicator('syncing', 'Checking Cloud...');
+
   try {
     if (state.firebaseUrl) {
       const base = state.firebaseUrl.replace(/\/+$/, '');
-      const res = await fetch(`${base}/study_hub/${encodeURIComponent(state.syncKey)}.json`);
+      const res = await fetch(
+        `${base}/study_hub/${encodeURIComponent(state.syncKey)}.json?_t=${Date.now()}`,
+        { cache: 'no-store' }
+      );
       if (res.ok) {
         const remote = await res.json();
-        if (remote && Array.isArray(remote.items) && (remote.updatedAt || 0) > state.updatedAt) {
-          state.items = remote.items;
-          state.updatedAt = remote.updatedAt;
-          await writeLocalState(remote);
-          renderAll();
+        if (remote && Array.isArray(remote.items)) {
+          const isDifferent = remote.rev
+            ? remote.rev !== state.lastRev
+            : (remote.updatedAt || 0) !== state.updatedAt;
+          if (isDifferent) {
+            await applyRemoteSnapshot(remote.items, remote.updatedAt, null, remote.rev || null);
+          } else if (state.hasPendingPush) {
+            await pushToCloud();
+          }
+        } else if (state.items.length > 0) {
+          await pushToCloud();
         }
       }
       setSyncIndicator('online', 'Synced (Firebase)');
@@ -293,19 +377,35 @@ async function pullFromCloud() {
     }
 
     const topic = getTopicName();
-    const res = await fetch(`https://ntfy.sh/${topic}/json?poll=1&since=all`);
+    const res = await fetch(
+      `https://ntfy.sh/${topic}/json?poll=1&since=all&_t=${Date.now()}`,
+      { cache: 'no-store' }
+    );
     if (!res.ok) throw new Error('Ntfy poll failed');
     const text = await res.text();
     const lines = text.trim().split('\n').filter(Boolean);
 
-    let latestPointer = null;
+    // Pick the latest snapshot by server arrival order (evt.time), immune to device clock skew
+    let latestEntry = null;
+    let latestServerTime = -1;
     for (const line of lines) {
       try {
         const evt = JSON.parse(line);
-        if (evt.event === 'message' && evt.message) {
+        if (evt.event !== 'message') continue;
+        const srvTime = typeof evt.time === 'number' ? evt.time : 0;
+        if (evt.attachment && evt.attachment.url && srvTime >= latestServerTime) {
+          latestServerTime = srvTime;
+          latestEntry = { key: evt.id, url: evt.attachment.url };
+        } else if (evt.message && srvTime >= latestServerTime) {
           const msg = JSON.parse(evt.message);
-          if (msg.key && (!latestPointer || msg.updatedAt > latestPointer.updatedAt)) {
-            latestPointer = msg;
+          if (msg.key) {
+            latestServerTime = srvTime;
+            latestEntry = {
+              key: msg.key,
+              url: `https://bytebin.lucko.me/${encodeURIComponent(msg.key)}`,
+              updatedAt: msg.updatedAt,
+              rev: msg.rev || null
+            };
           }
         }
       } catch {
@@ -313,29 +413,37 @@ async function pullFromCloud() {
       }
     }
 
-    if (latestPointer && latestPointer.updatedAt > state.updatedAt) {
-      const blobRes = await fetch(`https://bytebin.lucko.me/${latestPointer.key}`);
+    if (latestEntry && latestEntry.key !== state.lastCloudKey) {
+      const sep = latestEntry.url.includes('?') ? '&' : '?';
+      const blobRes = await fetch(`${latestEntry.url}${sep}_t=${Date.now()}`, { cache: 'no-store' });
       if (blobRes.ok) {
         const remoteData = await blobRes.json();
         if (remoteData && Array.isArray(remoteData.items)) {
-          state.items = remoteData.items;
-          state.updatedAt = remoteData.updatedAt || latestPointer.updatedAt;
-          state.lastCloudKey = latestPointer.key;
-          await writeLocalState({ items: state.items, updatedAt: state.updatedAt });
-          renderAll();
+          await applyRemoteSnapshot(
+            remoteData.items,
+            remoteData.updatedAt || latestEntry.updatedAt,
+            latestEntry.key,
+            remoteData.rev || latestEntry.rev || null
+          );
         }
       }
-    } else if (!latestPointer && state.items.length > 0) {
+    } else if ((!latestEntry && state.items.length > 0) || state.hasPendingPush) {
       await pushToCloud();
     }
 
     setSyncIndicator('online', 'Cloud Synced');
   } catch {
-    setSyncIndicator('local', 'Saved Locally');
+    if (!silent) setSyncIndicator('local', 'Saved Locally');
+  } finally {
+    state.isPulling = false;
   }
 }
 
 function subscribeRealtimeCloud() {
+  if (state.sseReconnectTimer) {
+    clearTimeout(state.sseReconnectTimer);
+    state.sseReconnectTimer = null;
+  }
   if (state.sse) {
     state.sse.close();
     state.sse = null;
@@ -348,18 +456,32 @@ function subscribeRealtimeCloud() {
     es.onmessage = async (e) => {
       try {
         const evt = JSON.parse(e.data);
-        if (!evt.message) return;
-        const pointer = JSON.parse(evt.message);
-        if (pointer.key && pointer.key !== state.lastCloudKey && pointer.updatedAt > state.updatedAt) {
-          const blobRes = await fetch(`https://bytebin.lucko.me/${pointer.key}`);
+        let entry = null;
+        if (evt.attachment && evt.attachment.url) {
+          entry = { key: evt.id, url: evt.attachment.url };
+        } else if (evt.message) {
+          const pointer = JSON.parse(evt.message);
+          if (pointer.key) {
+            entry = {
+              key: pointer.key,
+              url: `https://bytebin.lucko.me/${encodeURIComponent(pointer.key)}`,
+              updatedAt: pointer.updatedAt,
+              rev: pointer.rev || null
+            };
+          }
+        }
+        if (entry && entry.key && entry.key !== state.lastCloudKey) {
+          const sep = entry.url.includes('?') ? '&' : '?';
+          const blobRes = await fetch(`${entry.url}${sep}_t=${Date.now()}`, { cache: 'no-store' });
           if (blobRes.ok) {
             const remoteData = await blobRes.json();
             if (remoteData && Array.isArray(remoteData.items)) {
-              state.items = remoteData.items;
-              state.updatedAt = remoteData.updatedAt || pointer.updatedAt;
-              state.lastCloudKey = pointer.key;
-              await writeLocalState({ items: state.items, updatedAt: state.updatedAt });
-              renderAll();
+              await applyRemoteSnapshot(
+                remoteData.items,
+                remoteData.updatedAt || entry.updatedAt,
+                entry.key,
+                remoteData.rev || entry.rev || null
+              );
               setSyncIndicator('online', 'Live Synced');
             }
           }
@@ -368,10 +490,50 @@ function subscribeRealtimeCloud() {
         // Ignore non-JSON messages
       }
     };
+    es.onerror = () => {
+      if (state.sse === es) {
+        es.close();
+        state.sse = null;
+      }
+      if (!state.sseReconnectTimer && document.visibilityState === 'visible') {
+        state.sseReconnectTimer = setTimeout(() => {
+          state.sseReconnectTimer = null;
+          subscribeRealtimeCloud();
+          pullFromCloud(true);
+        }, 3000);
+      }
+    };
     state.sse = es;
   } catch {
     // Ignore SSE connection error
   }
+}
+
+function startAutoSyncListeners() {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') {
+      pullFromCloud(true);
+      if (!state.firebaseUrl && (!state.sse || state.sse.readyState === EventSource.CLOSED)) {
+        subscribeRealtimeCloud();
+      }
+    }
+  });
+
+  window.addEventListener('focus', () => {
+    pullFromCloud(true);
+  });
+
+  window.addEventListener('online', () => {
+    pullFromCloud(true);
+    subscribeRealtimeCloud();
+  });
+
+  if (state.pollTimer) clearInterval(state.pollTimer);
+  state.pollTimer = setInterval(() => {
+    if (document.visibilityState === 'visible' && navigator.onLine) {
+      pullFromCloud(true);
+    }
+  }, 15000);
 }
 
 // --- Data Helpers ---
@@ -1008,7 +1170,7 @@ async function ensureMathAndMarkdownLoaded() {
 ensureMathAndMarkdownLoaded();
 
 if ('caches' in window) {
-  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v15').forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v16').forEach(k => caches.delete(k))).catch(() => {});
 }
 
 function formatAIChatResponse(raw) {
@@ -1541,9 +1703,15 @@ async function initApp() {
   if (localData && Array.isArray(localData.items) && localData.items.length > 0) {
     state.items = localData.items;
     state.updatedAt = localData.updatedAt || Date.now();
+    state.lastCloudKey = localData.lastCloudKey || null;
+    state.lastRev = localData.lastRev || null;
+    state.hasPendingPush = Boolean(localData.hasPendingPush);
   } else {
     state.items = getInitialSeed();
     state.updatedAt = 1;
+    state.lastCloudKey = null;
+    state.lastRev = null;
+    state.hasPendingPush = false;
     await writeLocalState({ items: state.items, updatedAt: state.updatedAt });
   }
 
@@ -1585,6 +1753,7 @@ async function initApp() {
   renderAll();
   await pullFromCloud();
   subscribeRealtimeCloud();
+  startAutoSyncListeners();
 
   // Sidebar navigation events
   document.getElementById('navAllRoot').addEventListener('click', () => {

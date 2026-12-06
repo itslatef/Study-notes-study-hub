@@ -1,5 +1,5 @@
-const CACHE_NAME = 'sn-study-hub-v15';
-const ASSETS = ['./', './index.html', './style.css?v=15', './app.js?v=15', './manifest.json'];
+const CACHE_NAME = 'sn-study-hub-v16';
+const ASSETS = ['./', './index.html', './style.css?v=16', './app.js?v=16', './manifest.json'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();
@@ -18,6 +18,10 @@ self.addEventListener('activate', (e) => {
 
 self.addEventListener('fetch', (e) => {
   if (e.request.method !== 'GET') return;
+  // Never intercept cross-origin API / SSE requests (ntfy.sh, bytebin, Firebase, etc.)
+  const url = new URL(e.request.url);
+  if (url.origin !== self.location.origin) return;
+
   e.respondWith(
     fetch(e.request, { cache: 'no-cache' }).catch(() => caches.match(e.request))
   );
