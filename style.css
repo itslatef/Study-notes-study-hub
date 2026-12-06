@@ -136,6 +136,11 @@ body {
   outline-offset: 2px;
 }
 
+.sn-menu-open {
+  overflow: visible !important;
+  z-index: 40;
+}
+
 .sn-file-preview-wrap {
   position: relative;
   flex: 1;

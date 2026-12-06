@@ -1,5 +1,5 @@
-const CACHE_NAME = 'sn-study-hub-v17';
-const ASSETS = ['./', './index.html', './style.css?v=17', './app.js?v=17', './manifest.json'];
+const CACHE_NAME = 'sn-study-hub-v18';
+const ASSETS = ['./', './index.html', './style.css?v=18', './app.js?v=18', './manifest.json'];
 
 self.addEventListener('install', (e) => {
   self.skipWaiting();

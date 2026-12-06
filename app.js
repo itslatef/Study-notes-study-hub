@@ -895,7 +895,7 @@ function renderGrid() {
         const menuOpen = state.openMenuFileId === item.id;
 
         return `
-          <div class="sn-folder-card ${isSelected ? 'sn-selected-card' : ''}" style="background: linear-gradient(145deg, ${bg}, ${bg}dd);" data-open-folder="${item.id}">
+          <div class="sn-folder-card ${isSelected ? 'sn-selected-card' : ''} ${menuOpen ? 'sn-menu-open' : ''}" style="background: linear-gradient(145deg, ${bg}, ${bg}dd);" data-open-folder="${item.id}">
             ${selectBadge}
             <!-- Top Row: Item Count at Top-Left + 3-Dots / Quick Actions -->
             <div class="relative z-20 flex items-center justify-between">
@@ -962,77 +962,9 @@ function renderGrid() {
           hostLabel = item.url || '';
         }
         return `
-          <div class="sn-file-card group ${isSelected ? 'sn-selected-card' : ''}" data-open-link="${escapeAttr(item.url)}" data-card-id="${item.id}">
+          <div class="sn-file-card group ${isSelected ? 'sn-selected-card' : ''} ${menuOpen ? 'sn-menu-open' : ''}" data-open-link="${escapeAttr(item.url)}" data-card-id="${item.id}">
             ${selectBadge}
-            <div class="sn-file-preview-wrap flex flex-col items-center justify-center bg-gradient-to-br from-[#182620] via-[#161c24] to-[#1a1a1a] p-4">
-              <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-400/25 text-emerald-400 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
-                <i data-lucide="external-link" class="w-6 h-6"></i>
-              </div>
-              <span class="text-[11px] text-gray-400 truncate max-w-full px-2">${escapeHtml(hostLabel)}</span>
-              <div class="absolute top-2.5 right-2.5 z-20">
-                <button
-                  type="button"
-                  title="More Actions"
-                  data-file-menu="${item.id}"
-                  class="w-8 h-8 rounded-full bg-black/70 hover:bg-black/90 text-white flex items-center justify-center backdrop-blur-xs border border-white/15 transition"
-                >
-                  <i data-lucide="more-vertical" class="w-4 h-4"></i>
-                </button>
-                <div class="${menuOpen ? 'flex' : 'hidden'} flex-col w-36 mt-1.5 right-0 absolute rounded-xl bg-[#222222] border border-white/15 shadow-2xl overflow-hidden z-30">
-                  <button
-                    type="button"
-                    data-edit-link="${item.id}"
-                    class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-emerald-300 hover:bg-white/10 text-left transition"
-                  >
-                    <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-                    <span>Edit Link</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-move-item="${item.id}"
-                    class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-sky-300 hover:bg-white/10 text-left border-t border-white/5 transition"
-                  >
-                    <i data-lucide="folder-input" class="w-3.5 h-3.5"></i>
-                    <span>Move</span>
-                  </button>
-                  <button
-                    type="button"
-                    data-delete-item="${item.id}"
-                    class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-400 hover:bg-rose-500/20 text-left border-t border-white/5 transition"
-                  >
-                    <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
-                    <span>Move to Trash</span>
-                  </button>
-                </div>
-              </div>
-              <span class="${state.selectMode ? 'left-11' : 'left-2.5'} absolute top-2.5 z-10 px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-xs text-[10px] font-semibold text-emerald-300 uppercase tracking-wider">
-                LINK
-              </span>
-            </div>
-            <div class="p-3.5 bg-[#1b1b1b] flex flex-col gap-1">
-              <h3 class="font-semibold text-sm text-gray-100 truncate">${escapeHtml(item.name)}</h3>
-              <div class="flex items-center justify-between text-[11px] text-gray-400">
-                <span>${formatShortDate(item.updatedAt)}</span>
-                <span class="text-emerald-400 font-medium group-hover:underline">Open Link ↗</span>
-              </div>
-            </div>
-          </div>
-        `;
-      }
-
-      // File Card with 3-dots (...) menu for Edit Code, Move & Delete
-      const menuOpen = state.openMenuFileId === item.id;
-      return `
-        <div class="sn-file-card group ${isSelected ? 'sn-selected-card' : ''}" data-open-file="${item.id}">
-          ${selectBadge}
-          <div class="sn-file-preview-wrap">
-            <iframe
-              class="sn-file-preview-iframe"
-              loading="lazy"
-              tabindex="-1"
-              srcdoc="${escapeAttr(item.htmlContent)}"
-            ></iframe>
-            <div class="absolute top-2.5 right-2.5 z-20">
+            <div class="absolute top-2.5 right-2.5 z-30">
               <button
                 type="button"
                 title="More Actions"
@@ -1041,19 +973,19 @@ function renderGrid() {
               >
                 <i data-lucide="more-vertical" class="w-4 h-4"></i>
               </button>
-              <div class="${menuOpen ? 'flex' : 'hidden'} flex-col w-36 mt-1.5 right-0 absolute rounded-xl bg-[#222222] border border-white/15 shadow-2xl overflow-hidden z-30">
+              <div class="${menuOpen ? 'flex' : 'hidden'} flex-col w-36 mt-1.5 right-0 absolute rounded-xl bg-[#222222] border border-white/15 shadow-2xl overflow-hidden z-40">
                 <button
                   type="button"
-                  data-edit-file="${item.id}"
-                  class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-sky-300 hover:bg-white/10 text-left transition"
+                  data-edit-link="${item.id}"
+                  class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-emerald-300 hover:bg-white/10 text-left transition"
                 >
-                  <i data-lucide="code-2" class="w-3.5 h-3.5"></i>
-                  <span>Edit Code</span>
+                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                  <span>Edit Link</span>
                 </button>
                 <button
                   type="button"
                   data-move-item="${item.id}"
-                  class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-amber-300 hover:bg-white/10 text-left border-t border-white/5 transition"
+                  class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-sky-300 hover:bg-white/10 text-left border-t border-white/5 transition"
                 >
                   <i data-lucide="folder-input" class="w-3.5 h-3.5"></i>
                   <span>Move</span>
@@ -1068,11 +1000,79 @@ function renderGrid() {
                 </button>
               </div>
             </div>
+            <div class="sn-file-preview-wrap flex flex-col items-center justify-center bg-gradient-to-br from-[#182620] via-[#161c24] to-[#1a1a1a] p-4 rounded-t-[21px]">
+              <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-400/25 text-emerald-400 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
+                <i data-lucide="external-link" class="w-6 h-6"></i>
+              </div>
+              <span class="text-[11px] text-gray-400 truncate max-w-full px-2">${escapeHtml(hostLabel)}</span>
+              <span class="${state.selectMode ? 'left-11' : 'left-2.5'} absolute top-2.5 z-10 px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-xs text-[10px] font-semibold text-emerald-300 uppercase tracking-wider">
+                LINK
+              </span>
+            </div>
+            <div class="p-3.5 bg-[#1b1b1b] rounded-b-[21px] flex flex-col gap-1">
+              <h3 class="font-semibold text-sm text-gray-100 truncate">${escapeHtml(item.name)}</h3>
+              <div class="flex items-center justify-between text-[11px] text-gray-400">
+                <span>${formatShortDate(item.updatedAt)}</span>
+                <span class="text-emerald-400 font-medium group-hover:underline">Open Link ↗</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      // File Card with 3-dots (...) menu for Edit Code, Move & Delete
+      const menuOpen = state.openMenuFileId === item.id;
+      return `
+        <div class="sn-file-card group ${isSelected ? 'sn-selected-card' : ''} ${menuOpen ? 'sn-menu-open' : ''}" data-open-file="${item.id}">
+          ${selectBadge}
+          <div class="absolute top-2.5 right-2.5 z-30">
+            <button
+              type="button"
+              title="More Actions"
+              data-file-menu="${item.id}"
+              class="w-8 h-8 rounded-full bg-black/70 hover:bg-black/90 text-white flex items-center justify-center backdrop-blur-xs border border-white/15 transition"
+            >
+              <i data-lucide="more-vertical" class="w-4 h-4"></i>
+            </button>
+            <div class="${menuOpen ? 'flex' : 'hidden'} flex-col w-36 mt-1.5 right-0 absolute rounded-xl bg-[#222222] border border-white/15 shadow-2xl overflow-hidden z-40">
+              <button
+                type="button"
+                data-edit-file="${item.id}"
+                class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-sky-300 hover:bg-white/10 text-left transition"
+              >
+                <i data-lucide="code-2" class="w-3.5 h-3.5"></i>
+                <span>Edit Code</span>
+              </button>
+              <button
+                type="button"
+                data-move-item="${item.id}"
+                class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-amber-300 hover:bg-white/10 text-left border-t border-white/5 transition"
+              >
+                <i data-lucide="folder-input" class="w-3.5 h-3.5"></i>
+                <span>Move</span>
+              </button>
+              <button
+                type="button"
+                data-delete-item="${item.id}"
+                class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-400 hover:bg-rose-500/20 text-left border-t border-white/5 transition"
+              >
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                <span>Move to Trash</span>
+              </button>
+            </div>
+          </div>
+          <div class="sn-file-preview-wrap rounded-t-[21px]">
+            <iframe
+              class="sn-file-preview-iframe"
+              loading="lazy"
+              tabindex="-1"
+              srcdoc="${escapeAttr(item.htmlContent)}"
+            ></iframe>
             <span class="${state.selectMode ? 'left-11' : 'left-2.5'} absolute top-2.5 z-10 px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-xs text-[10px] font-semibold text-amber-300 uppercase tracking-wider">
               HTML
             </span>
           </div>
-          <div class="p-3.5 bg-[#1b1b1b] flex flex-col gap-1">
+          <div class="p-3.5 bg-[#1b1b1b] rounded-b-[21px] flex flex-col gap-1">
             <h3 class="font-semibold text-sm text-gray-100 truncate">${escapeHtml(item.name)}</h3>
             <div class="flex items-center justify-between text-[11px] text-gray-400">
               <span>${formatShortDate(item.updatedAt)}</span>
@@ -1171,7 +1171,7 @@ async function ensureMathAndMarkdownLoaded() {
 ensureMathAndMarkdownLoaded();
 
 if ('caches' in window) {
-  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v17').forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v18').forEach(k => caches.delete(k))).catch(() => {});
 }
 
 function formatAIChatResponse(raw) {
@@ -1248,8 +1248,29 @@ function toggleAiCopilot(forceOpen) {
   }
 }
 
-// --- Browser History Navigation ---
+// --- Browser History & Persistent Navigation ---
+function saveNavPosition() {
+  try {
+    localStorage.setItem(`sn_nav_${state.syncKey}`, JSON.stringify({
+      folderId: state.currentFolderId || null,
+      fileId: state.viewingFileId || null
+    }));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+function loadNavPosition() {
+  try {
+    const raw = localStorage.getItem(`sn_nav_${state.syncKey}`);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
 function pushHistoryState() {
+  saveNavPosition();
   history.pushState({
     folderId: state.currentFolderId,
     fileId: state.viewingFileId,
@@ -1606,6 +1627,7 @@ function closeViewerDom() {
   overlay.classList.add('hidden');
   toggleAiCopilot(false);
   state.viewingFileId = null;
+  saveNavPosition();
 }
 
 function closeViewer() {
@@ -1720,7 +1742,18 @@ async function initApp() {
     state.expandedFolders.add(f.id);
   });
 
-  history.replaceState({ folderId: null, fileId: null, modal: null }, '');
+  // Restore last folder / open file across page refreshes
+  const savedNav = loadNavPosition();
+  if (savedNav && savedNav.folderId) {
+    if (savedNav.folderId === TRASH_VIEW_ID) {
+      state.currentFolderId = TRASH_VIEW_ID;
+    } else if (state.items.some(i => i.id === savedNav.folderId && i.type === 'folder' && !i.deletedAt)) {
+      state.currentFolderId = savedNav.folderId;
+      expandAncestors(savedNav.folderId);
+    }
+  }
+
+  history.replaceState({ folderId: state.currentFolderId, fileId: null, modal: null }, '');
 
   window.addEventListener('popstate', (e) => {
     const target = e.state || { folderId: null, fileId: null, modal: null };
@@ -1744,14 +1777,18 @@ async function initApp() {
     const nextFolderId = target.folderId || null;
     if (state.currentFolderId !== nextFolderId) {
       state.currentFolderId = nextFolderId;
-      if (nextFolderId) expandAncestors(nextFolderId);
+      if (nextFolderId && nextFolderId !== TRASH_VIEW_ID) expandAncestors(nextFolderId);
     }
 
     state.openMenuFileId = null;
+    saveNavPosition();
     renderAll();
   });
 
   renderAll();
+  if (savedNav && savedNav.fileId && state.items.some(i => i.id === savedNav.fileId && i.type === 'file' && !i.deletedAt)) {
+    openViewer(savedNav.fileId, false);
+  }
   await pullFromCloud();
   subscribeRealtimeCloud();
   startAutoSyncListeners();
