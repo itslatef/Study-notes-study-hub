@@ -542,6 +542,64 @@ function startAutoSyncListeners() {
 }
 
 // --- Data Helpers ---
+function compareByCustomOrder(a, b) {
+  const aHas = typeof a.order === 'number';
+  const bHas = typeof b.order === 'number';
+  if (aHas && bHas && a.order !== b.order) return a.order - b.order;
+  if (aHas !== bHas) return aHas ? -1 : 1;
+  return (b.updatedAt || 0) - (a.updatedAt || 0);
+}
+
+function getNextFirstOrder(parentId) {
+  const siblings = state.items.filter(i => !i.deletedAt && i.parentId === parentId);
+  const orders = siblings.map(i => i.order).filter(o => typeof o === 'number');
+  return orders.length > 0 ? Math.min(...orders) - 1 : 0;
+}
+
+async function reorderSiblingItems(draggedId, targetId) {
+  if (!draggedId || !targetId || draggedId === targetId) return;
+  const dragged = state.items.find(i => i.id === draggedId && !i.deletedAt);
+  const target = state.items.find(i => i.id === targetId && !i.deletedAt);
+  if (!dragged || !target || dragged.parentId !== target.parentId) return;
+
+  const siblings = state.items
+    .filter(i => !i.deletedAt && i.parentId === dragged.parentId)
+    .sort(compareByCustomOrder);
+
+  const fromIdx = siblings.findIndex(i => i.id === draggedId);
+  const toIdx = siblings.findIndex(i => i.id === targetId);
+  if (fromIdx === -1 || toIdx === -1 || fromIdx === toIdx) return;
+
+  const [moved] = siblings.splice(fromIdx, 1);
+  siblings.splice(toIdx, 0, moved);
+  siblings.forEach((item, idx) => { item.order = idx; });
+
+  state.updatedAt = Date.now();
+  renderAll();
+  await pushToCloud();
+}
+
+async function stepSiblingOrder(itemId, delta) {
+  const item = state.items.find(i => i.id === itemId && !i.deletedAt);
+  if (!item) return;
+  const siblings = state.items
+    .filter(i => !i.deletedAt && i.parentId === item.parentId)
+    .sort(compareByCustomOrder);
+
+  const idx = siblings.findIndex(i => i.id === itemId);
+  const newIdx = idx + delta;
+  if (idx === -1 || newIdx < 0 || newIdx >= siblings.length) return;
+
+  const [moved] = siblings.splice(idx, 1);
+  siblings.splice(newIdx, 0, moved);
+  siblings.forEach((it, i) => { it.order = i; });
+
+  state.updatedAt = Date.now();
+  state.openMenuFileId = null;
+  renderAll();
+  await pushToCloud();
+}
+
 function purgeExpiredTrash() {
   const now = Date.now();
   const prevLen = state.items.length;
@@ -655,11 +713,11 @@ function renderSidebarTree() {
 
   const folders = activeItems
     .filter(i => i.type === 'folder')
-    .sort((a, b) => a.name.localeCompare(b.name));
+    .sort(compareByCustomOrder);
 
   const leaves = activeItems
-    .filter(i => i.type === 'file' || i.type === 'link')
-    .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+    .filter(i => i.type === 'file' || i.type === 'link' || i.type === 'playlist')
+    .sort(compareByCustomOrder);
 
   function buildSubtree(parentId, depth = 0) {
     const childFolders = folders.filter(f => f.parentId === parentId);
@@ -809,11 +867,10 @@ function renderGrid() {
 
   let visibleItems = getVisibleGridItems();
 
-  // Sort folders first, then by updatedAt/deletedAt descending
+  // Sort by user's custom order (newest items default to first)
   visibleItems.sort((a, b) => {
     if (isTrash) return (b.deletedAt || 0) - (a.deletedAt || 0);
-    if ((a.type === 'folder') !== (b.type === 'folder')) return a.type === 'folder' ? -1 : 1;
-    return (b.updatedAt || 0) - (a.updatedAt || 0);
+    return compareByCustomOrder(a, b);
   });
 
   if (visibleItems.length === 0) {
@@ -908,7 +965,7 @@ function renderGrid() {
         const menuOpen = state.openMenuFileId === item.id;
 
         return `
-          <div class="sn-folder-card ${isSelected ? 'sn-selected-card' : ''} ${menuOpen ? 'sn-menu-open' : ''}" style="background: linear-gradient(145deg, ${bg}, ${bg}dd);" data-open-folder="${item.id}">
+          <div class="sn-folder-card ${isSelected ? 'sn-selected-card' : ''} ${menuOpen ? 'sn-menu-open' : ''}" draggable="${!state.searchQuery}" data-drag-id="${item.id}" style="background: linear-gradient(145deg, ${bg}, ${bg}dd);" data-open-folder="${item.id}">
             ${selectBadge}
             <!-- Top Row: Item Count at Top-Left + 3-Dots / Quick Actions -->
             <div class="relative z-20 flex items-center justify-between">
@@ -941,6 +998,26 @@ function renderGrid() {
                     <i data-lucide="folder-input" class="w-3.5 h-3.5"></i>
                     <span>Move</span>
                   </button>
+                  <div class="flex items-center border-t border-white/5">
+                    <button
+                      type="button"
+                      data-order-earlier="${item.id}"
+                      title="Move Earlier"
+                      class="flex-1 flex items-center justify-center gap-1 py-2 text-xs font-medium text-gray-300 hover:bg-white/10 transition"
+                    >
+                      <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+                      <span>Before</span>
+                    </button>
+                    <button
+                      type="button"
+                      data-order-later="${item.id}"
+                      title="Move Later"
+                      class="flex-1 flex items-center justify-center gap-1 py-2 text-xs font-medium text-gray-300 hover:bg-white/10 border-l border-white/5 transition"
+                    >
+                      <span>After</span>
+                      <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                    </button>
+                  </div>
                   <button
                     type="button"
                     data-delete-item="${item.id}"
@@ -970,7 +1047,7 @@ function renderGrid() {
         const menuOpen = state.openMenuFileId === item.id;
         const eps = Array.isArray(item.episodes) ? item.episodes : [];
         return `
-          <div class="sn-file-card group ${isSelected ? 'sn-selected-card' : ''} ${menuOpen ? 'sn-menu-open' : ''}" data-open-playlist="${item.id}" data-card-id="${item.id}">
+          <div class="sn-file-card group ${isSelected ? 'sn-selected-card' : ''} ${menuOpen ? 'sn-menu-open' : ''}" draggable="${!state.searchQuery}" data-drag-id="${item.id}" data-open-playlist="${item.id}" data-card-id="${item.id}">
             ${selectBadge}
             <div class="absolute top-2.5 right-2.5 z-30">
               <button
@@ -998,6 +1075,26 @@ function renderGrid() {
                   <i data-lucide="folder-input" class="w-3.5 h-3.5"></i>
                   <span>Move</span>
                 </button>
+                <div class="flex items-center border-t border-white/5">
+                  <button
+                    type="button"
+                    data-order-earlier="${item.id}"
+                    title="Move Earlier"
+                    class="flex-1 flex items-center justify-center gap-1 py-2 text-xs font-medium text-gray-300 hover:bg-white/10 transition"
+                  >
+                    <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+                    <span>Before</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-order-later="${item.id}"
+                    title="Move Later"
+                    class="flex-1 flex items-center justify-center gap-1 py-2 text-xs font-medium text-gray-300 hover:bg-white/10 border-l border-white/5 transition"
+                  >
+                    <span>After</span>
+                    <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
                 <button
                   type="button"
                   data-delete-item="${item.id}"
@@ -1037,7 +1134,7 @@ function renderGrid() {
           hostLabel = item.url || '';
         }
         return `
-          <div class="sn-file-card group ${isSelected ? 'sn-selected-card' : ''} ${menuOpen ? 'sn-menu-open' : ''}" data-open-link="${escapeAttr(item.url)}" data-card-id="${item.id}">
+          <div class="sn-file-card group ${isSelected ? 'sn-selected-card' : ''} ${menuOpen ? 'sn-menu-open' : ''}" draggable="${!state.searchQuery}" data-drag-id="${item.id}" data-open-link="${escapeAttr(item.url)}" data-card-id="${item.id}">
             ${selectBadge}
             <div class="absolute top-2.5 right-2.5 z-30">
               <button
@@ -1065,6 +1162,26 @@ function renderGrid() {
                   <i data-lucide="folder-input" class="w-3.5 h-3.5"></i>
                   <span>Move</span>
                 </button>
+                <div class="flex items-center border-t border-white/5">
+                  <button
+                    type="button"
+                    data-order-earlier="${item.id}"
+                    title="Move Earlier"
+                    class="flex-1 flex items-center justify-center gap-1 py-2 text-xs font-medium text-gray-300 hover:bg-white/10 transition"
+                  >
+                    <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+                    <span>Before</span>
+                  </button>
+                  <button
+                    type="button"
+                    data-order-later="${item.id}"
+                    title="Move Later"
+                    class="flex-1 flex items-center justify-center gap-1 py-2 text-xs font-medium text-gray-300 hover:bg-white/10 border-l border-white/5 transition"
+                  >
+                    <span>After</span>
+                    <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                  </button>
+                </div>
                 <button
                   type="button"
                   data-delete-item="${item.id}"
@@ -1098,7 +1215,7 @@ function renderGrid() {
       // File Card with 3-dots (...) menu for Edit Code, Move & Delete
       const menuOpen = state.openMenuFileId === item.id;
       return `
-        <div class="sn-file-card group ${isSelected ? 'sn-selected-card' : ''} ${menuOpen ? 'sn-menu-open' : ''}" data-open-file="${item.id}">
+        <div class="sn-file-card group ${isSelected ? 'sn-selected-card' : ''} ${menuOpen ? 'sn-menu-open' : ''}" draggable="${!state.searchQuery}" data-drag-id="${item.id}" data-open-file="${item.id}">
           ${selectBadge}
           <div class="absolute top-2.5 right-2.5 z-30">
             <button
@@ -1126,6 +1243,26 @@ function renderGrid() {
                 <i data-lucide="folder-input" class="w-3.5 h-3.5"></i>
                 <span>Move</span>
               </button>
+              <div class="flex items-center border-t border-white/5">
+                <button
+                  type="button"
+                  data-order-earlier="${item.id}"
+                  title="Move Earlier"
+                  class="flex-1 flex items-center justify-center gap-1 py-2 text-xs font-medium text-gray-300 hover:bg-white/10 transition"
+                >
+                  <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i>
+                  <span>Before</span>
+                </button>
+                <button
+                  type="button"
+                  data-order-later="${item.id}"
+                  title="Move Later"
+                  class="flex-1 flex items-center justify-center gap-1 py-2 text-xs font-medium text-gray-300 hover:bg-white/10 border-l border-white/5 transition"
+                >
+                  <span>After</span>
+                  <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                </button>
+              </div>
               <button
                 type="button"
                 data-delete-item="${item.id}"
@@ -1246,7 +1383,7 @@ async function ensureMathAndMarkdownLoaded() {
 ensureMathAndMarkdownLoaded();
 
 if ('caches' in window) {
-  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v19').forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v20').forEach(k => caches.delete(k))).catch(() => {});
 }
 
 function formatAIChatResponse(raw) {
@@ -2035,6 +2172,7 @@ async function openLinkPrompt(linkId = null) {
       type: 'link',
       name: finalTitle,
       url: finalUrl,
+      order: getNextFirstOrder(targetParent),
       updatedAt: now
     });
     if (targetParent) state.expandedFolders.add(targetParent);
@@ -2318,6 +2456,20 @@ async function initApp() {
       return;
     }
 
+    const earlierBtn = e.target.closest('[data-order-earlier]');
+    if (earlierBtn) {
+      e.stopPropagation();
+      await stepSiblingOrder(earlierBtn.getAttribute('data-order-earlier'), -1);
+      return;
+    }
+
+    const laterBtn = e.target.closest('[data-order-later]');
+    if (laterBtn) {
+      e.stopPropagation();
+      await stepSiblingOrder(laterBtn.getAttribute('data-order-later'), 1);
+      return;
+    }
+
     const editPlaylistBtn = e.target.closest('[data-edit-playlist]');
     if (editPlaylistBtn) {
       e.stopPropagation();
@@ -2437,6 +2589,50 @@ async function initApp() {
     openFileModal(null);
   });
 
+  // Drag-and-Drop custom ordering on #itemsGrid
+  const gridEl = document.getElementById('itemsGrid');
+  let draggedItemId = null;
+  gridEl.addEventListener('dragstart', (e) => {
+    const card = e.target.closest('[data-drag-id]');
+    if (!card || state.searchQuery || state.currentFolderId === TRASH_VIEW_ID) return;
+    draggedItemId = card.getAttribute('data-drag-id');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', draggedItemId);
+    card.classList.add('opacity-50');
+  });
+  gridEl.addEventListener('dragover', (e) => {
+    const card = e.target.closest('[data-drag-id]');
+    if (!card || !draggedItemId) return;
+    const targetId = card.getAttribute('data-drag-id');
+    if (targetId && targetId !== draggedItemId) {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+      card.classList.add('ring-2', 'ring-[#ff6b4a]');
+    }
+  });
+  gridEl.addEventListener('dragleave', (e) => {
+    const card = e.target.closest('[data-drag-id]');
+    if (card) card.classList.remove('ring-2', 'ring-[#ff6b4a]');
+  });
+  gridEl.addEventListener('drop', async (e) => {
+    const card = e.target.closest('[data-drag-id]');
+    if (!card || !draggedItemId) return;
+    e.preventDefault();
+    card.classList.remove('ring-2', 'ring-[#ff6b4a]');
+    const targetId = card.getAttribute('data-drag-id');
+    const srcId = draggedItemId;
+    draggedItemId = null;
+    if (srcId && targetId && srcId !== targetId) {
+      await reorderSiblingItems(srcId, targetId);
+    }
+  });
+  gridEl.addEventListener('dragend', () => {
+    draggedItemId = null;
+    gridEl.querySelectorAll('[data-drag-id]').forEach(el => {
+      el.classList.remove('opacity-50', 'ring-2', 'ring-[#ff6b4a]');
+    });
+  });
+
   const fabNewPlaylistBtn = document.getElementById('fabNewPlaylistBtn');
   if (fabNewPlaylistBtn) {
     fabNewPlaylistBtn.addEventListener('click', () => {
@@ -2467,13 +2663,15 @@ async function initApp() {
           existing.updatedAt = now;
         }
       } else {
+        const targetParent = state.currentFolderId === TRASH_VIEW_ID ? null : state.currentFolderId;
         createdId = 'vid-' + now.toString(36) + Math.random().toString(36).slice(2, 6);
         state.items.push({
           id: createdId,
-          parentId: state.currentFolderId === TRASH_VIEW_ID ? null : state.currentFolderId,
+          parentId: targetParent,
           type: 'playlist',
           name,
           episodes: [],
+          order: getNextFirstOrder(targetParent),
           updatedAt: now
         });
       }
@@ -2664,6 +2862,7 @@ async function initApp() {
         color: state.selectedColor,
         icon: state.selectedIcon,
         htmlContent: '',
+        order: getNextFirstOrder(targetParent),
         updatedAt: Date.now()
       };
       state.items.push(newFolder);
@@ -2713,6 +2912,7 @@ async function initApp() {
         color: '',
         icon: '',
         htmlContent,
+        order: getNextFirstOrder(targetParent),
         updatedAt: Date.now()
       };
       state.items.push(newFile);
