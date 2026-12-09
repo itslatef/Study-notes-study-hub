@@ -17,14 +17,14 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=21" />
+  <link rel="stylesheet" href="style.css?v=22" />
 </head>
 <body class="bg-[#121212] text-gray-100 h-screen w-screen overflow-hidden flex select-none">
 
   <!-- Mobile Sidebar Backdrop -->
   <div id="sidebarBackdrop" class="fixed inset-0 bg-black/60 z-30 hidden md:hidden backdrop-blur-xs"></div>
 
-  <!-- Left Sidebar: Study Notes Style + Recursive Folder Tree (شجرة مجلدات) -->
+  <!-- Left Sidebar: Study Notes Style + Recursive Folder Tree -->
   <aside id="sidebar" class="fixed md:static inset-y-0 left-0 z-40 w-72 bg-[#1a1a1a] border-r border-white/5 flex flex-col transition-transform duration-200 -translate-x-full md:translate-x-0">
     <!-- App Brand Header -->
     <div class="px-5 pt-5 pb-4 flex items-center justify-between border-b border-white/5">
@@ -362,7 +362,7 @@
             id="playlistNameInput"
             type="text"
             required
-            placeholder="e.g. فيديوهات الدرس / Lecture Videos"
+            placeholder="e.g. Lecture Videos"
             class="w-full px-3.5 py-2.5 rounded-xl bg-[#141414] border border-white/10 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-400"
           />
         </div>
@@ -556,7 +556,7 @@
     </aside>
   </div>
 
-  <script src="app.js?v=21"></script>
+  <script src="app.js?v=22"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

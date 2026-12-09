@@ -716,7 +716,7 @@ function expandAncestors(folderId) {
 
 function formatShortDate(ts) {
   if (!ts) return '';
-  return new Date(ts).toLocaleDateString(undefined, {
+  return new Date(ts).toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric'
   });
@@ -1425,7 +1425,7 @@ async function ensureMathAndMarkdownLoaded() {
 ensureMathAndMarkdownLoaded();
 
 if ('caches' in window) {
-  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v21').forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v22').forEach(k => caches.delete(k))).catch(() => {});
 }
 
 function formatAIChatResponse(raw) {
@@ -1980,7 +1980,7 @@ function openPlaylistModal(playlistId = null) {
     nameInput.value = existing.name;
   } else {
     titleEl.textContent = 'New Video Series';
-    nameInput.value = 'فيديوهات الدرس';
+    nameInput.value = 'Lecture Videos';
   }
 
   modal.classList.remove('hidden');
@@ -2021,7 +2021,7 @@ function openEpisodeModal(episodeId = null) {
     const nextNum = sorted.length > 0 ? Math.max(...sorted.map(e => Number(e.number) || 0)) + 1 : 1;
     titleEl.textContent = 'Add Episode';
     numInput.value = nextNum;
-    epTitleInput.value = `الحلقة ${nextNum}`;
+    epTitleInput.value = `Episode ${nextNum}`;
     urlInput.value = '';
   }
 
