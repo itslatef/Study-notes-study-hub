@@ -16,6 +16,7 @@ const FOLDER_ICONS = ['','</>','{ }','[ ]','()','=>','!=','&&','||','01','10','â
 const DEFAULT_SYNC_KEY = 'sn-study-hub-itslatef-v1';
 const DB_NAME = 'SamsungNotesStudyHubDB';
 const DB_STORE = 'workspace_state';
+const DB_VIDEO_STORE = 'video_blobs';
 const TRASH_RETENTION_MS = 7 * 24 * 60 * 60 * 1000;
 const TRASH_VIEW_ID = '__TRASH__';
 
@@ -151,16 +152,57 @@ function getInitialSeed() {
 // --- IndexedDB Helper ---
 function openLocalDB() {
   return new Promise((resolve, reject) => {
-    const req = indexedDB.open(DB_NAME, 1);
+    const req = indexedDB.open(DB_NAME, 2);
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(DB_STORE)) {
         db.createObjectStore(DB_STORE);
       }
+      if (!db.objectStoreNames.contains(DB_VIDEO_STORE)) {
+        db.createObjectStore(DB_VIDEO_STORE);
+      }
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
+}
+
+async function writeVideoBlob(epId, fileBlob) {
+  const db = await openLocalDB();
+  await new Promise((resolve, reject) => {
+    const tx = db.transaction(DB_VIDEO_STORE, 'readwrite');
+    tx.objectStore(DB_VIDEO_STORE).put(fileBlob, epId);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+async function readVideoBlob(epId) {
+  try {
+    const db = await openLocalDB();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(DB_VIDEO_STORE, 'readonly');
+      const req = tx.objectStore(DB_VIDEO_STORE).get(epId);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function deleteVideoBlob(epId) {
+  try {
+    const db = await openLocalDB();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(DB_VIDEO_STORE, 'readwrite');
+      tx.objectStore(DB_VIDEO_STORE).delete(epId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } catch {
+    // Ignore cleanup errors
+  }
 }
 
 async function readLocalState() {
@@ -1383,7 +1425,7 @@ async function ensureMathAndMarkdownLoaded() {
 ensureMathAndMarkdownLoaded();
 
 if ('caches' in window) {
-  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v20').forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v21').forEach(k => caches.delete(k))).catch(() => {});
 }
 
 function formatAIChatResponse(raw) {
@@ -1854,9 +1896,28 @@ function closeViewer() {
 }
 
 // --- Video Series (Playlist) & Ordered Episodes ---
+let activeVideoObjectUrl = null;
+
+function revokeActiveVideoUrl() {
+  if (activeVideoObjectUrl) {
+    URL.revokeObjectURL(activeVideoObjectUrl);
+    activeVideoObjectUrl = null;
+  }
+}
+
+function extractEpisodeNumber(fileName, fallbackNum) {
+  const m = String(fileName || '').match(/\d+/);
+  return m ? parseInt(m[0], 10) : fallbackNum;
+}
+
 function getSortedEpisodes(playlist) {
   const eps = Array.isArray(playlist?.episodes) ? [...playlist.episodes] : [];
-  return eps.sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0));
+  return eps.sort((a, b) => {
+    const na = typeof a.number === 'number' ? a.number : extractEpisodeNumber(a.title, 0);
+    const nb = typeof b.number === 'number' ? b.number : extractEpisodeNumber(b.title, 0);
+    if (na !== nb) return na - nb;
+    return String(a.title || '').localeCompare(String(b.title || ''), undefined, { numeric: true, sensitivity: 'base' });
+  });
 }
 
 function buildVideoPlayerHtml(url) {
@@ -1977,7 +2038,7 @@ function closeEpisodeModalDom() {
   state.editingEpisodeId = null;
 }
 
-function renderPlaylistViewer() {
+async function renderPlaylistViewer() {
   const playlist = state.items.find(i => i.id === state.viewingPlaylistId && i.type === 'playlist');
   if (!playlist) return;
 
@@ -1999,25 +2060,44 @@ function renderPlaylistViewer() {
   const prevBtn = document.getElementById('playlistPrevBtn');
   const nextBtn = document.getElementById('playlistNextBtn');
 
+  revokeActiveVideoUrl();
+
   if (activeEp) {
-    playerContainer.innerHTML = buildVideoPlayerHtml(activeEp.url);
-    badgeEl.textContent = `Episode ${activeEp.number}`;
+    badgeEl.textContent = `Episode ${activeIdx + 1}`;
     titleEl.textContent = activeEp.title;
-    extBtn.href = activeEp.url;
-    extBtn.classList.remove('hidden');
     prevBtn.disabled = activeIdx <= 0;
     nextBtn.disabled = activeIdx >= sorted.length - 1;
+
+    if (activeEp.storage === 'idb') {
+      extBtn.classList.add('hidden');
+      const blob = await readVideoBlob(activeEp.id);
+      if (blob) {
+        activeVideoObjectUrl = URL.createObjectURL(blob);
+        playerContainer.innerHTML = `<video controls preload="metadata" playsinline class="w-full h-full max-w-5xl max-h-[72vh] rounded-xl bg-black border border-white/10" src="${activeVideoObjectUrl}"></video>`;
+      } else {
+        playerContainer.innerHTML = `
+          <div class="text-center p-6 max-w-md">
+            <p class="text-sm text-amber-300 font-semibold mb-1">Video file stored on the device where it was uploaded</p>
+            <p class="text-xs text-gray-400">Re-upload this video on this device to play it offline here.</p>
+          </div>
+        `;
+      }
+    } else {
+      playerContainer.innerHTML = buildVideoPlayerHtml(activeEp.url);
+      extBtn.href = activeEp.url;
+      extBtn.classList.remove('hidden');
+    }
   } else {
     playerContainer.innerHTML = `
       <div class="text-center p-6">
-        <p class="text-sm text-gray-400 mb-3">No episodes yet in this series.</p>
-        <button type="button" onclick="openEpisodeModal()" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white">
-          + Add First Episode
+        <p class="text-sm text-gray-400 mb-3">No videos yet in this series.</p>
+        <button type="button" onclick="document.getElementById('episodeFileInput').click()" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white">
+          + Upload Video Episodes
         </button>
       </div>
     `;
     badgeEl.textContent = 'Empty';
-    titleEl.textContent = 'Add your first episode';
+    titleEl.textContent = 'Select video files from your device';
     extBtn.classList.add('hidden');
     prevBtn.disabled = true;
     nextBtn.disabled = true;
@@ -2025,9 +2105,9 @@ function renderPlaylistViewer() {
 
   const listEl = document.getElementById('playlistEpisodesList');
   if (sorted.length === 0) {
-    listEl.innerHTML = '<p class="text-xs text-gray-500 text-center py-6">Click "+ Add Episode" to add videos in order.</p>';
+    listEl.innerHTML = '<p class="text-xs text-gray-500 text-center py-6">Click "+ Add Videos" to select one or more episodes from your device.</p>';
   } else {
-    listEl.innerHTML = sorted.map(ep => {
+    listEl.innerHTML = sorted.map((ep, idx) => {
       const isActive = activeEp && ep.id === activeEp.id;
       return `
         <div
@@ -2041,15 +2121,12 @@ function renderPlaylistViewer() {
           <span class="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-xs font-bold ${
             isActive ? 'bg-purple-500 text-white' : 'bg-white/10 text-gray-300'
           }">
-            ${ep.number}
+            ${idx + 1}
           </span>
           <div class="flex-1 min-w-0">
             <div class="text-xs font-semibold truncate">${escapeHtml(ep.title)}</div>
           </div>
           <div class="flex items-center gap-1 opacity-75 group-hover:opacity-100 shrink-0">
-            <button type="button" data-edit-episode="${ep.id}" title="Edit Episode" class="p-1 rounded-lg hover:bg-white/15 text-gray-300">
-              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
-            </button>
             <button type="button" data-delete-episode="${ep.id}" title="Delete Episode" class="p-1 rounded-lg hover:bg-rose-500/25 text-rose-400">
               <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
             </button>
@@ -2082,6 +2159,7 @@ function openPlaylistViewer(playlistId, fromHistory = false, initialEpisodeId = 
 }
 
 function closePlaylistViewerDom() {
+  revokeActiveVideoUrl();
   const overlay = document.getElementById('playlistOverlay');
   const playerContainer = document.getElementById('playlistPlayerContainer');
   if (playerContainer) playerContainer.innerHTML = '';
@@ -2735,7 +2813,54 @@ async function initApp() {
   if (playlistBackBtn) playlistBackBtn.addEventListener('click', closePlaylistViewer);
 
   const playlistAddEpBtn = document.getElementById('playlistAddEpBtn');
-  if (playlistAddEpBtn) playlistAddEpBtn.addEventListener('click', () => openEpisodeModal(null));
+  const episodeFileInput = document.getElementById('episodeFileInput');
+  if (playlistAddEpBtn && episodeFileInput) {
+    playlistAddEpBtn.addEventListener('click', () => {
+      episodeFileInput.value = '';
+      episodeFileInput.click();
+    });
+
+    episodeFileInput.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      if (files.length === 0) return;
+
+      const playlist = state.items.find(i => i.id === state.viewingPlaylistId && i.type === 'playlist');
+      if (!playlist) return;
+      if (!Array.isArray(playlist.episodes)) playlist.episodes = [];
+
+      // Sort newly selected files naturally by filename (e.g. 1, 2, 10)
+      files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
+
+      const now = Date.now();
+      let firstAddedId = null;
+      for (let idx = 0; idx < files.length; idx++) {
+        const file = files[idx];
+        const epId = 'ep-' + now.toString(36) + '-' + idx + '-' + Math.random().toString(36).slice(2, 6);
+        const cleanTitle = file.name.replace(/\.[^/.]+$/, '');
+        const epNum = extractEpisodeNumber(cleanTitle, playlist.episodes.length + 1);
+
+        await writeVideoBlob(epId, file);
+        playlist.episodes.push({
+          id: epId,
+          number: epNum,
+          title: cleanTitle,
+          fileName: file.name,
+          storage: 'idb'
+        });
+        if (!firstAddedId) firstAddedId = epId;
+      }
+
+      if (!state.activeEpisodeId && firstAddedId) {
+        state.activeEpisodeId = firstAddedId;
+      }
+
+      playlist.updatedAt = Date.now();
+      state.updatedAt = playlist.updatedAt;
+      await renderPlaylistViewer();
+      renderAll();
+      await pushToCloud();
+    });
+  }
 
   const playlistPrevBtn = document.getElementById('playlistPrevBtn');
   if (playlistPrevBtn) {
@@ -2781,6 +2906,7 @@ async function initApp() {
         const epId = delBtn.getAttribute('data-delete-episode');
         const playlist = state.items.find(i => i.id === state.viewingPlaylistId && i.type === 'playlist');
         if (!playlist || !confirm('Delete this episode?')) return;
+        await deleteVideoBlob(epId);
         playlist.episodes = (playlist.episodes || []).filter(ep => ep.id !== epId);
         if (state.activeEpisodeId === epId) state.activeEpisodeId = null;
         playlist.updatedAt = Date.now();

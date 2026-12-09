@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=20" />
+  <link rel="stylesheet" href="style.css?v=21" />
 </head>
 <body class="bg-[#121212] text-gray-100 h-screen w-screen overflow-hidden flex select-none">
 
@@ -439,9 +439,10 @@
           <p id="playlistViewerCount" class="text-[11px] text-gray-400">0 Episodes</p>
         </div>
       </div>
+      <input type="file" id="episodeFileInput" accept="video/*" multiple class="hidden" />
       <button id="playlistAddEpBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white transition shrink-0">
         <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-        <span>Add Episode</span>
+        <span>Add Videos</span>
       </button>
     </header>
 
@@ -555,7 +556,7 @@
     </aside>
   </div>
 
-  <script src="app.js?v=20"></script>
+  <script src="app.js?v=21"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {
