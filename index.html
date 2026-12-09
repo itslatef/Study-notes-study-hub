@@ -17,7 +17,7 @@
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
   <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=18" />
+  <link rel="stylesheet" href="style.css?v=19" />
 </head>
 <body class="bg-[#121212] text-gray-100 h-screen w-screen overflow-hidden flex select-none">
 
@@ -151,6 +151,12 @@
     <div class="fixed bottom-6 right-6 z-30 flex flex-col items-end gap-3">
       <!-- FAB Speed-Dial Options -->
       <div id="fabMenu" class="hidden flex-col items-end gap-2.5 fab-menu-enter">
+        <button id="fabNewPlaylistBtn" class="flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#252525] hover:bg-[#2f2f2f] text-white border border-white/15 shadow-2xl transition">
+          <span class="text-sm font-semibold">Video Series</span>
+          <div class="w-9 h-9 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center">
+            <i data-lucide="play-circle" class="w-5 h-5"></i>
+          </div>
+        </button>
         <button id="fabNewLinkBtn" class="flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#252525] hover:bg-[#2f2f2f] text-white border border-white/15 shadow-2xl transition">
           <span class="text-sm font-semibold">Add Link</span>
           <div class="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
@@ -340,6 +346,145 @@
     </div>
   </div>
 
+  <!-- MODAL 5: Create / Edit Video Series & Episode -->
+  <div id="playlistModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs hidden items-center justify-center p-4">
+    <div class="bg-[#1e1e1e] border border-white/10 rounded-3xl w-full max-w-lg p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-5">
+        <h3 id="playlistModalTitle" class="text-lg font-bold text-white">New Video Series</h3>
+        <button id="closePlaylistModalBtn" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="playlistForm" class="space-y-4">
+        <div>
+          <label class="block text-xs font-medium text-gray-400 mb-1.5">Series Title</label>
+          <input
+            id="playlistNameInput"
+            type="text"
+            required
+            placeholder="e.g. فيديوهات الدرس / Lecture Videos"
+            class="w-full px-3.5 py-2.5 rounded-xl bg-[#141414] border border-white/10 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-400"
+          />
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" id="cancelPlaylistBtn" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-sm font-medium text-gray-300">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-sm font-semibold text-white">Save Series</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 6: Add / Edit Episode -->
+  <div id="episodeModal" class="fixed inset-0 z-[70] bg-black/75 backdrop-blur-xs hidden items-center justify-center p-4">
+    <div class="bg-[#1e1e1e] border border-white/10 rounded-3xl w-full max-w-lg p-6 shadow-2xl">
+      <div class="flex items-center justify-between mb-5">
+        <h3 id="episodeModalTitle" class="text-lg font-bold text-white">Add Episode</h3>
+        <button id="closeEpisodeModalBtn" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="episodeForm" class="space-y-4">
+        <div class="grid grid-cols-3 gap-3">
+          <div>
+            <label class="block text-xs font-medium text-gray-400 mb-1.5">Episode #</label>
+            <input
+              id="episodeNumberInput"
+              type="number"
+              min="1"
+              step="1"
+              required
+              placeholder="1"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-[#141414] border border-white/10 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-400"
+            />
+          </div>
+          <div class="col-span-2">
+            <label class="block text-xs font-medium text-gray-400 mb-1.5">Episode Title</label>
+            <input
+              id="episodeTitleInput"
+              type="text"
+              required
+              placeholder="e.g. Introduction & Basics"
+              class="w-full px-3.5 py-2.5 rounded-xl bg-[#141414] border border-white/10 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-400"
+            />
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs font-medium text-gray-400 mb-1.5">Video URL (YouTube, Google Drive, Vimeo, or direct .mp4)</label>
+          <input
+            id="episodeUrlInput"
+            type="url"
+            required
+            placeholder="https://..."
+            class="w-full px-3.5 py-2.5 rounded-xl bg-[#141414] border border-white/10 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-400"
+          />
+        </div>
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button type="button" id="cancelEpisodeBtn" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-sm font-medium text-gray-300">Cancel</button>
+          <button type="submit" class="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-sm font-semibold text-white">Save Episode</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- FULLSCREEN VIDEO SERIES PLAYER OVERLAY -->
+  <div id="playlistOverlay" class="fixed inset-0 w-full h-full z-50 bg-[#121212] hidden flex-col">
+    <!-- Top Header -->
+    <header class="h-14 shrink-0 px-4 border-b border-white/10 bg-[#181818] flex items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <button id="playlistBackBtn" class="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-200 transition" title="Back">
+          <i data-lucide="arrow-left" class="w-4 h-4"></i>
+        </button>
+        <div class="min-w-0">
+          <h2 id="playlistViewerTitle" class="text-sm md:text-base font-bold text-white truncate">Video Series</h2>
+          <p id="playlistViewerCount" class="text-[11px] text-gray-400">0 Episodes</p>
+        </div>
+      </div>
+      <button id="playlistAddEpBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white transition shrink-0">
+        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+        <span>Add Episode</span>
+      </button>
+    </header>
+
+    <!-- Main Content: Player + Ordered Episode List -->
+    <div class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
+      <!-- Video Player Area -->
+      <div class="flex-1 flex flex-col bg-[#0d0d0d] min-h-0">
+        <div id="playlistPlayerContainer" class="flex-1 flex items-center justify-center p-2 md:p-4 min-h-[240px] overflow-hidden">
+          <p class="text-sm text-gray-400">Select an episode to watch</p>
+        </div>
+        <!-- Episode Info & Free Navigation Controls -->
+        <div class="shrink-0 px-4 py-3 border-t border-white/10 bg-[#161616] flex items-center justify-between gap-3 flex-wrap">
+          <div class="min-w-0 flex-1">
+            <span id="playlistActiveEpBadge" class="inline-block text-[11px] font-bold text-purple-300 bg-purple-500/20 px-2 py-0.5 rounded-md mb-0.5">Episode 1</span>
+            <h3 id="playlistActiveEpTitle" class="text-sm font-semibold text-white truncate">—</h3>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <a id="playlistOpenExternalBtn" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-medium text-gray-300 transition">
+              Open ↗
+            </a>
+            <button id="playlistPrevBtn" class="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 disabled:opacity-30 text-xs font-semibold text-white transition">
+              <i data-lucide="chevron-left" class="w-4 h-4"></i>
+              <span>Prev</span>
+            </button>
+            <button id="playlistNextBtn" class="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-30 text-xs font-semibold text-white transition">
+              <span>Next</span>
+              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Ordered Episode List Sidebar -->
+      <aside class="w-full lg:w-80 xl:w-96 h-60 lg:h-auto shrink-0 border-t lg:border-t-0 lg:border-l border-white/10 bg-[#181818] flex flex-col min-h-0">
+        <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between">
+          <span class="text-xs font-bold uppercase tracking-wider text-gray-400">Episodes (Ordered)</span>
+          <span class="text-[11px] text-gray-500">Click any episode</span>
+        </div>
+        <div id="playlistEpisodesList" class="flex-1 overflow-y-auto p-2 space-y-1.5"></div>
+      </aside>
+    </div>
+  </div>
+
   <!-- VIEWPORT FULLSCREEN LESSON VIEWER OVERLAY -->
   <div id="viewerOverlay" class="fixed inset-0 w-full h-full z-50 bg-[#121212] hidden">
     <iframe
@@ -410,7 +555,7 @@
     </aside>
   </div>
 
-  <script src="app.js?v=18"></script>
+  <script src="app.js?v=19"></script>
   <script>
     if ('serviceWorker' in navigator) {
       window.addEventListener('load', () => {

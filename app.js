@@ -27,7 +27,11 @@ const state = {
   searchQuery: '',
   editingFolderId: null,
   editingFileId: null,
+  editingPlaylistId: null,
+  editingEpisodeId: null,
   viewingFileId: null,
+  viewingPlaylistId: null,
+  activeEpisodeId: null,
   selectMode: false,
   selectedIds: new Set(),
   movingIds: [],
@@ -693,6 +697,15 @@ function renderSidebarTree() {
 
     const leavesHtml = childLeaves
       .map(item => {
+        if (item.type === 'playlist') {
+          const isViewing = state.viewingPlaylistId === item.id;
+          return `
+            <div class="tree-row ${isViewing ? 'active' : ''}" style="padding-left: ${padLeft + 22}px" data-tree-playlist="${item.id}">
+              <i data-lucide="play-circle" class="w-3.5 h-3.5 text-purple-400 shrink-0"></i>
+              <span class="flex-1 truncate text-xs text-gray-300">${escapeHtml(item.name)}</span>
+            </div>
+          `;
+        }
         if (item.type === 'link') {
           return `
             <div class="tree-row" style="padding-left: ${padLeft + 22}px" data-tree-link-url="${escapeAttr(item.url)}">
@@ -953,6 +966,68 @@ function renderGrid() {
         `;
       }
 
+      if (item.type === 'playlist') {
+        const menuOpen = state.openMenuFileId === item.id;
+        const eps = Array.isArray(item.episodes) ? item.episodes : [];
+        return `
+          <div class="sn-file-card group ${isSelected ? 'sn-selected-card' : ''} ${menuOpen ? 'sn-menu-open' : ''}" data-open-playlist="${item.id}" data-card-id="${item.id}">
+            ${selectBadge}
+            <div class="absolute top-2.5 right-2.5 z-30">
+              <button
+                type="button"
+                title="More Actions"
+                data-file-menu="${item.id}"
+                class="w-8 h-8 rounded-full bg-black/70 hover:bg-black/90 text-white flex items-center justify-center backdrop-blur-xs border border-white/15 transition"
+              >
+                <i data-lucide="more-vertical" class="w-4 h-4"></i>
+              </button>
+              <div class="${menuOpen ? 'flex' : 'hidden'} flex-col w-36 mt-1.5 right-0 absolute rounded-xl bg-[#222222] border border-white/15 shadow-2xl overflow-hidden z-40">
+                <button
+                  type="button"
+                  data-edit-playlist="${item.id}"
+                  class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-purple-300 hover:bg-white/10 text-left transition"
+                >
+                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                  <span>Rename Series</span>
+                </button>
+                <button
+                  type="button"
+                  data-move-item="${item.id}"
+                  class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-sky-300 hover:bg-white/10 text-left border-t border-white/5 transition"
+                >
+                  <i data-lucide="folder-input" class="w-3.5 h-3.5"></i>
+                  <span>Move</span>
+                </button>
+                <button
+                  type="button"
+                  data-delete-item="${item.id}"
+                  class="flex items-center gap-2 px-3 py-2 text-xs font-medium text-rose-400 hover:bg-rose-500/20 text-left border-t border-white/5 transition"
+                >
+                  <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                  <span>Move to Trash</span>
+                </button>
+              </div>
+            </div>
+            <div class="sn-file-preview-wrap flex flex-col items-center justify-center bg-gradient-to-br from-[#231833] via-[#1c1629] to-[#1a1a1a] p-4 rounded-t-[21px]">
+              <div class="w-12 h-12 rounded-2xl bg-purple-500/20 border border-purple-400/30 text-purple-300 flex items-center justify-center mb-2 group-hover:scale-110 transition-transform">
+                <i data-lucide="play-circle" class="w-6 h-6"></i>
+              </div>
+              <span class="text-xs font-semibold text-purple-200">${eps.length} ${eps.length === 1 ? 'Episode' : 'Episodes'}</span>
+              <span class="${state.selectMode ? 'left-11' : 'left-2.5'} absolute top-2.5 z-10 px-2 py-0.5 rounded-md bg-black/65 backdrop-blur-xs text-[10px] font-semibold text-purple-300 uppercase tracking-wider">
+                VIDEOS
+              </span>
+            </div>
+            <div class="p-3.5 bg-[#1b1b1b] rounded-b-[21px] flex flex-col gap-1">
+              <h3 class="font-semibold text-sm text-gray-100 truncate">${escapeHtml(item.name)}</h3>
+              <div class="flex items-center justify-between text-[11px] text-gray-400">
+                <span>${formatShortDate(item.updatedAt)}</span>
+                <span class="text-purple-400 font-medium group-hover:underline">Watch →</span>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
       if (item.type === 'link') {
         const menuOpen = state.openMenuFileId === item.id;
         let hostLabel = '';
@@ -1171,7 +1246,7 @@ async function ensureMathAndMarkdownLoaded() {
 ensureMathAndMarkdownLoaded();
 
 if ('caches' in window) {
-  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v18').forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v19').forEach(k => caches.delete(k))).catch(() => {});
 }
 
 function formatAIChatResponse(raw) {
@@ -1253,7 +1328,9 @@ function saveNavPosition() {
   try {
     localStorage.setItem(`sn_nav_${state.syncKey}`, JSON.stringify({
       folderId: state.currentFolderId || null,
-      fileId: state.viewingFileId || null
+      fileId: state.viewingFileId || null,
+      playlistId: state.viewingPlaylistId || null,
+      episodeId: state.activeEpisodeId || null
     }));
   } catch {
     // Ignore storage quota errors
@@ -1274,6 +1351,7 @@ function pushHistoryState() {
   history.pushState({
     folderId: state.currentFolderId,
     fileId: state.viewingFileId,
+    playlistId: state.viewingPlaylistId,
     modal: state.activeModal || null
   }, '');
 }
@@ -1638,6 +1716,255 @@ function closeViewer() {
   }
 }
 
+// --- Video Series (Playlist) & Ordered Episodes ---
+function getSortedEpisodes(playlist) {
+  const eps = Array.isArray(playlist?.episodes) ? [...playlist.episodes] : [];
+  return eps.sort((a, b) => (Number(a.number) || 0) - (Number(b.number) || 0));
+}
+
+function buildVideoPlayerHtml(url) {
+  if (!url) return '<p class="text-sm text-gray-400">No video URL provided.</p>';
+  try {
+    const u = new URL(url);
+    const host = u.hostname.replace(/^www\./, '').toLowerCase();
+
+    // YouTube (no autoplay)
+    if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtu.be') {
+      let videoId = '';
+      if (host === 'youtu.be') {
+        videoId = u.pathname.slice(1).split('/')[0];
+      } else if (u.pathname.startsWith('/shorts/')) {
+        videoId = u.pathname.split('/')[2] || '';
+      } else if (u.pathname.startsWith('/embed/')) {
+        videoId = u.pathname.split('/')[2] || '';
+      } else {
+        videoId = u.searchParams.get('v') || '';
+      }
+      if (videoId) {
+        return `<iframe class="w-full h-full max-w-5xl aspect-video rounded-xl border border-white/10 bg-black" src="https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=0&rel=0" allowfullscreen allow="encrypted-media; picture-in-picture"></iframe>`;
+      }
+    }
+
+    // Google Drive (preview iframe, no autoplay)
+    if (host === 'drive.google.com') {
+      const m = u.pathname.match(/\/file\/d\/([^/]+)/);
+      const fileId = m ? m[1] : u.searchParams.get('id');
+      if (fileId) {
+        return `<iframe class="w-full h-full max-w-5xl aspect-video rounded-xl border border-white/10 bg-black" src="https://drive.google.com/file/d/${encodeURIComponent(fileId)}/preview" allowfullscreen allow="encrypted-media"></iframe>`;
+      }
+    }
+
+    // Vimeo (no autoplay)
+    if (host === 'vimeo.com') {
+      const vidId = u.pathname.split('/').filter(Boolean)[0];
+      if (vidId && /^\d+$/.test(vidId)) {
+        return `<iframe class="w-full h-full max-w-5xl aspect-video rounded-xl border border-white/10 bg-black" src="https://player.vimeo.com/video/${encodeURIComponent(vidId)}?autoplay=0" allowfullscreen></iframe>`;
+      }
+    }
+  } catch {
+    // Fallback to native <video>
+  }
+
+  // Direct video file (.mp4, .webm, .ogg, etc.) - NEVER autoplay
+  return `<video controls preload="metadata" playsinline class="w-full h-full max-w-5xl max-h-[72vh] rounded-xl bg-black border border-white/10" src="${escapeAttr(url)}"></video>`;
+}
+
+function openPlaylistModal(playlistId = null) {
+  state.editingPlaylistId = playlistId;
+  const modal = document.getElementById('playlistModal');
+  const titleEl = document.getElementById('playlistModalTitle');
+  const nameInput = document.getElementById('playlistNameInput');
+
+  if (playlistId) {
+    const existing = state.items.find(i => i.id === playlistId && i.type === 'playlist');
+    if (!existing) return;
+    titleEl.textContent = 'Rename Video Series';
+    nameInput.value = existing.name;
+  } else {
+    titleEl.textContent = 'New Video Series';
+    nameInput.value = 'فيديوهات الدرس';
+  }
+
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  state.activeModal = 'playlist';
+  pushHistoryState();
+  setTimeout(() => { nameInput.focus(); nameInput.select(); }, 50);
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function closePlaylistModalDom() {
+  const modal = document.getElementById('playlistModal');
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+  if (state.activeModal === 'playlist') state.activeModal = null;
+}
+
+function openEpisodeModal(episodeId = null) {
+  const playlist = state.items.find(i => i.id === state.viewingPlaylistId && i.type === 'playlist');
+  if (!playlist) return;
+
+  state.editingEpisodeId = episodeId;
+  const modal = document.getElementById('episodeModal');
+  const titleEl = document.getElementById('episodeModalTitle');
+  const numInput = document.getElementById('episodeNumberInput');
+  const epTitleInput = document.getElementById('episodeTitleInput');
+  const urlInput = document.getElementById('episodeUrlInput');
+
+  if (episodeId) {
+    const ep = (playlist.episodes || []).find(e => e.id === episodeId);
+    if (!ep) return;
+    titleEl.textContent = 'Edit Episode';
+    numInput.value = ep.number;
+    epTitleInput.value = ep.title;
+    urlInput.value = ep.url;
+  } else {
+    const sorted = getSortedEpisodes(playlist);
+    const nextNum = sorted.length > 0 ? Math.max(...sorted.map(e => Number(e.number) || 0)) + 1 : 1;
+    titleEl.textContent = 'Add Episode';
+    numInput.value = nextNum;
+    epTitleInput.value = `الحلقة ${nextNum}`;
+    urlInput.value = '';
+  }
+
+  modal.classList.remove('hidden');
+  modal.classList.add('flex');
+  setTimeout(() => urlInput.focus(), 50);
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function closeEpisodeModalDom() {
+  const modal = document.getElementById('episodeModal');
+  modal.classList.add('hidden');
+  modal.classList.remove('flex');
+  state.editingEpisodeId = null;
+}
+
+function renderPlaylistViewer() {
+  const playlist = state.items.find(i => i.id === state.viewingPlaylistId && i.type === 'playlist');
+  if (!playlist) return;
+
+  const sorted = getSortedEpisodes(playlist);
+  document.getElementById('playlistViewerTitle').textContent = playlist.name;
+  document.getElementById('playlistViewerCount').textContent = `${sorted.length} ${sorted.length === 1 ? 'Episode' : 'Episodes'}`;
+
+  let activeIdx = sorted.findIndex(e => e.id === state.activeEpisodeId);
+  if (activeIdx === -1 && sorted.length > 0) {
+    activeIdx = 0;
+    state.activeEpisodeId = sorted[0].id;
+  }
+  const activeEp = activeIdx >= 0 ? sorted[activeIdx] : null;
+
+  const playerContainer = document.getElementById('playlistPlayerContainer');
+  const badgeEl = document.getElementById('playlistActiveEpBadge');
+  const titleEl = document.getElementById('playlistActiveEpTitle');
+  const extBtn = document.getElementById('playlistOpenExternalBtn');
+  const prevBtn = document.getElementById('playlistPrevBtn');
+  const nextBtn = document.getElementById('playlistNextBtn');
+
+  if (activeEp) {
+    playerContainer.innerHTML = buildVideoPlayerHtml(activeEp.url);
+    badgeEl.textContent = `Episode ${activeEp.number}`;
+    titleEl.textContent = activeEp.title;
+    extBtn.href = activeEp.url;
+    extBtn.classList.remove('hidden');
+    prevBtn.disabled = activeIdx <= 0;
+    nextBtn.disabled = activeIdx >= sorted.length - 1;
+  } else {
+    playerContainer.innerHTML = `
+      <div class="text-center p-6">
+        <p class="text-sm text-gray-400 mb-3">No episodes yet in this series.</p>
+        <button type="button" onclick="openEpisodeModal()" class="px-4 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white">
+          + Add First Episode
+        </button>
+      </div>
+    `;
+    badgeEl.textContent = 'Empty';
+    titleEl.textContent = 'Add your first episode';
+    extBtn.classList.add('hidden');
+    prevBtn.disabled = true;
+    nextBtn.disabled = true;
+  }
+
+  const listEl = document.getElementById('playlistEpisodesList');
+  if (sorted.length === 0) {
+    listEl.innerHTML = '<p class="text-xs text-gray-500 text-center py-6">Click "+ Add Episode" to add videos in order.</p>';
+  } else {
+    listEl.innerHTML = sorted.map(ep => {
+      const isActive = activeEp && ep.id === activeEp.id;
+      return `
+        <div
+          data-select-episode="${ep.id}"
+          class="group flex items-center gap-2.5 p-2.5 rounded-xl cursor-pointer border transition ${
+            isActive
+              ? 'bg-purple-500/20 border-purple-400/50 text-white'
+              : 'bg-white/[0.03] hover:bg-white/[0.08] border-transparent text-gray-300'
+          }"
+        >
+          <span class="w-7 h-7 rounded-lg shrink-0 flex items-center justify-center text-xs font-bold ${
+            isActive ? 'bg-purple-500 text-white' : 'bg-white/10 text-gray-300'
+          }">
+            ${ep.number}
+          </span>
+          <div class="flex-1 min-w-0">
+            <div class="text-xs font-semibold truncate">${escapeHtml(ep.title)}</div>
+          </div>
+          <div class="flex items-center gap-1 opacity-75 group-hover:opacity-100 shrink-0">
+            <button type="button" data-edit-episode="${ep.id}" title="Edit Episode" class="p-1 rounded-lg hover:bg-white/15 text-gray-300">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+            </button>
+            <button type="button" data-delete-episode="${ep.id}" title="Delete Episode" class="p-1 rounded-lg hover:bg-rose-500/25 text-rose-400">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  saveNavPosition();
+  if (window.lucide) window.lucide.createIcons();
+}
+
+function openPlaylistViewer(playlistId, fromHistory = false, initialEpisodeId = null) {
+  const playlist = state.items.find(i => i.id === playlistId && i.type === 'playlist');
+  if (!playlist) return;
+
+  state.viewingPlaylistId = playlistId;
+  state.activeEpisodeId = initialEpisodeId || null;
+  state.openMenuFileId = null;
+
+  const overlay = document.getElementById('playlistOverlay');
+  overlay.classList.remove('hidden');
+  overlay.classList.add('flex');
+
+  renderPlaylistViewer();
+  if (!fromHistory) {
+    pushHistoryState();
+  }
+}
+
+function closePlaylistViewerDom() {
+  const overlay = document.getElementById('playlistOverlay');
+  const playerContainer = document.getElementById('playlistPlayerContainer');
+  if (playerContainer) playerContainer.innerHTML = '';
+  if (overlay) {
+    overlay.classList.add('hidden');
+    overlay.classList.remove('flex');
+  }
+  state.viewingPlaylistId = null;
+  state.activeEpisodeId = null;
+  saveNavPosition();
+}
+
+function closePlaylistViewer() {
+  if (state.viewingPlaylistId) {
+    history.back();
+  } else {
+    closePlaylistViewerDom();
+  }
+}
+
 function toggleFabMenu(forceState) {
   const menu = document.getElementById('fabMenu');
   const icon = document.getElementById('fabIcon');
@@ -1753,10 +2080,10 @@ async function initApp() {
     }
   }
 
-  history.replaceState({ folderId: state.currentFolderId, fileId: null, modal: null }, '');
+  history.replaceState({ folderId: state.currentFolderId, fileId: null, playlistId: null, modal: null }, '');
 
   window.addEventListener('popstate', (e) => {
-    const target = e.state || { folderId: null, fileId: null, modal: null };
+    const target = e.state || { folderId: null, fileId: null, playlistId: null, modal: null };
 
     // 1. Close any open modal if target state has no modal
     if (state.activeModal && target.modal !== state.activeModal) {
@@ -1764,13 +2091,20 @@ async function initApp() {
       closeFileModalDom();
       closeCloudModalDom();
       closeMoveModalDom();
+      closePlaylistModalDom();
     }
 
-    // 2. Close or open file viewer based on history state
+    // 2. Close or open file viewer / playlist viewer based on history state
     if (state.viewingFileId && target.fileId !== state.viewingFileId) {
       closeViewerDom();
     } else if (!state.viewingFileId && target.fileId) {
       openViewer(target.fileId, true);
+    }
+
+    if (state.viewingPlaylistId && target.playlistId !== state.viewingPlaylistId) {
+      closePlaylistViewerDom();
+    } else if (!state.viewingPlaylistId && target.playlistId) {
+      openPlaylistViewer(target.playlistId, true);
     }
 
     // 3. Step to target folder
@@ -1788,6 +2122,8 @@ async function initApp() {
   renderAll();
   if (savedNav && savedNav.fileId && state.items.some(i => i.id === savedNav.fileId && i.type === 'file' && !i.deletedAt)) {
     openViewer(savedNav.fileId, false);
+  } else if (savedNav && savedNav.playlistId && state.items.some(i => i.id === savedNav.playlistId && i.type === 'playlist' && !i.deletedAt)) {
+    openPlaylistViewer(savedNav.playlistId, false, savedNav.episodeId || null);
   }
   await pullFromCloud();
   subscribeRealtimeCloud();
@@ -1819,6 +2155,13 @@ async function initApp() {
       }
       renderSidebarTree();
       if (window.lucide) window.lucide.createIcons();
+      return;
+    }
+
+    const playlistRow = e.target.closest('[data-tree-playlist]');
+    if (playlistRow) {
+      openPlaylistViewer(playlistRow.getAttribute('data-tree-playlist'));
+      toggleMobileSidebar(false);
       return;
     }
 
@@ -1975,6 +2318,14 @@ async function initApp() {
       return;
     }
 
+    const editPlaylistBtn = e.target.closest('[data-edit-playlist]');
+    if (editPlaylistBtn) {
+      e.stopPropagation();
+      state.openMenuFileId = null;
+      openPlaylistModal(editPlaylistBtn.getAttribute('data-edit-playlist'));
+      return;
+    }
+
     const editLinkBtn = e.target.closest('[data-edit-link]');
     if (editLinkBtn) {
       e.stopPropagation();
@@ -2027,6 +2378,19 @@ async function initApp() {
       return;
     }
 
+    const playlistCard = e.target.closest('[data-open-playlist]');
+    if (playlistCard) {
+      const pid = playlistCard.getAttribute('data-open-playlist');
+      if (state.selectMode) {
+        if (state.selectedIds.has(pid)) state.selectedIds.delete(pid);
+        else state.selectedIds.add(pid);
+        renderAll();
+      } else {
+        openPlaylistViewer(pid);
+      }
+      return;
+    }
+
     const linkCard = e.target.closest('[data-open-link]');
     if (linkCard) {
       const url = linkCard.getAttribute('data-open-link');
@@ -2072,6 +2436,173 @@ async function initApp() {
     toggleFabMenu(false);
     openFileModal(null);
   });
+
+  const fabNewPlaylistBtn = document.getElementById('fabNewPlaylistBtn');
+  if (fabNewPlaylistBtn) {
+    fabNewPlaylistBtn.addEventListener('click', () => {
+      toggleFabMenu(false);
+      openPlaylistModal(null);
+    });
+  }
+
+  // Playlist Modal & Episode Modal & Video Series Player listeners
+  const closePlaylistBtn = document.getElementById('closePlaylistModalBtn');
+  const cancelPlaylistBtn = document.getElementById('cancelPlaylistBtn');
+  if (closePlaylistBtn) closePlaylistBtn.addEventListener('click', () => closeModalViaHistory(closePlaylistModalDom));
+  if (cancelPlaylistBtn) cancelPlaylistBtn.addEventListener('click', () => closeModalViaHistory(closePlaylistModalDom));
+
+  const playlistForm = document.getElementById('playlistForm');
+  if (playlistForm) {
+    playlistForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const name = document.getElementById('playlistNameInput').value.trim();
+      if (!name) return;
+
+      const now = Date.now();
+      let createdId = null;
+      if (state.editingPlaylistId) {
+        const existing = state.items.find(i => i.id === state.editingPlaylistId && i.type === 'playlist');
+        if (existing) {
+          existing.name = name;
+          existing.updatedAt = now;
+        }
+      } else {
+        createdId = 'vid-' + now.toString(36) + Math.random().toString(36).slice(2, 6);
+        state.items.push({
+          id: createdId,
+          parentId: state.currentFolderId === TRASH_VIEW_ID ? null : state.currentFolderId,
+          type: 'playlist',
+          name,
+          episodes: [],
+          updatedAt: now
+        });
+      }
+
+      state.updatedAt = now;
+      closePlaylistModalDom();
+      renderAll();
+      await pushToCloud();
+
+      if (createdId) {
+        openPlaylistViewer(createdId);
+      } else if (state.viewingPlaylistId) {
+        renderPlaylistViewer();
+      }
+    });
+  }
+
+  const closeEpBtn = document.getElementById('closeEpisodeModalBtn');
+  const cancelEpBtn = document.getElementById('cancelEpisodeBtn');
+  if (closeEpBtn) closeEpBtn.addEventListener('click', closeEpisodeModalDom);
+  if (cancelEpBtn) cancelEpBtn.addEventListener('click', closeEpisodeModalDom);
+
+  const episodeForm = document.getElementById('episodeForm');
+  if (episodeForm) {
+    episodeForm.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const playlist = state.items.find(i => i.id === state.viewingPlaylistId && i.type === 'playlist');
+      if (!playlist) return;
+
+      const num = parseInt(document.getElementById('episodeNumberInput').value, 10) || 1;
+      const title = document.getElementById('episodeTitleInput').value.trim() || `Episode ${num}`;
+      const url = document.getElementById('episodeUrlInput').value.trim();
+      if (!url) return;
+
+      if (!Array.isArray(playlist.episodes)) playlist.episodes = [];
+      const now = Date.now();
+
+      if (state.editingEpisodeId) {
+        const ep = playlist.episodes.find(x => x.id === state.editingEpisodeId);
+        if (ep) {
+          ep.number = num;
+          ep.title = title;
+          ep.url = url;
+        }
+      } else {
+        const epId = 'ep-' + now.toString(36) + Math.random().toString(36).slice(2, 6);
+        playlist.episodes.push({ id: epId, number: num, title, url });
+        if (!state.activeEpisodeId) state.activeEpisodeId = epId;
+      }
+
+      playlist.updatedAt = now;
+      state.updatedAt = now;
+      closeEpisodeModalDom();
+      renderPlaylistViewer();
+      renderAll();
+      await pushToCloud();
+    });
+  }
+
+  const playlistBackBtn = document.getElementById('playlistBackBtn');
+  if (playlistBackBtn) playlistBackBtn.addEventListener('click', closePlaylistViewer);
+
+  const playlistAddEpBtn = document.getElementById('playlistAddEpBtn');
+  if (playlistAddEpBtn) playlistAddEpBtn.addEventListener('click', () => openEpisodeModal(null));
+
+  const playlistPrevBtn = document.getElementById('playlistPrevBtn');
+  if (playlistPrevBtn) {
+    playlistPrevBtn.addEventListener('click', () => {
+      const playlist = state.items.find(i => i.id === state.viewingPlaylistId && i.type === 'playlist');
+      if (!playlist) return;
+      const sorted = getSortedEpisodes(playlist);
+      const idx = sorted.findIndex(e => e.id === state.activeEpisodeId);
+      if (idx > 0) {
+        state.activeEpisodeId = sorted[idx - 1].id;
+        renderPlaylistViewer();
+      }
+    });
+  }
+
+  const playlistNextBtn = document.getElementById('playlistNextBtn');
+  if (playlistNextBtn) {
+    playlistNextBtn.addEventListener('click', () => {
+      const playlist = state.items.find(i => i.id === state.viewingPlaylistId && i.type === 'playlist');
+      if (!playlist) return;
+      const sorted = getSortedEpisodes(playlist);
+      const idx = sorted.findIndex(e => e.id === state.activeEpisodeId);
+      if (idx >= 0 && idx < sorted.length - 1) {
+        state.activeEpisodeId = sorted[idx + 1].id;
+        renderPlaylistViewer();
+      }
+    });
+  }
+
+  const playlistEpisodesList = document.getElementById('playlistEpisodesList');
+  if (playlistEpisodesList) {
+    playlistEpisodesList.addEventListener('click', async (e) => {
+      const editBtn = e.target.closest('[data-edit-episode]');
+      if (editBtn) {
+        e.stopPropagation();
+        openEpisodeModal(editBtn.getAttribute('data-edit-episode'));
+        return;
+      }
+
+      const delBtn = e.target.closest('[data-delete-episode]');
+      if (delBtn) {
+        e.stopPropagation();
+        const epId = delBtn.getAttribute('data-delete-episode');
+        const playlist = state.items.find(i => i.id === state.viewingPlaylistId && i.type === 'playlist');
+        if (!playlist || !confirm('Delete this episode?')) return;
+        playlist.episodes = (playlist.episodes || []).filter(ep => ep.id !== epId);
+        if (state.activeEpisodeId === epId) state.activeEpisodeId = null;
+        playlist.updatedAt = Date.now();
+        state.updatedAt = Date.now();
+        renderPlaylistViewer();
+        renderAll();
+        await pushToCloud();
+        return;
+      }
+
+      const row = e.target.closest('[data-select-episode]');
+      if (row) {
+        const epId = row.getAttribute('data-select-episode');
+        if (state.activeEpisodeId !== epId) {
+          state.activeEpisodeId = epId;
+          renderPlaylistViewer();
+        }
+      }
+    });
+  }
 
   const fabNewLinkBtn = document.getElementById('fabNewLinkBtn');
   if (fabNewLinkBtn) {
