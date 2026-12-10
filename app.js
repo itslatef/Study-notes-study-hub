@@ -40,6 +40,8 @@ const state = {
   selectedIcon: '',
   syncKey: new URLSearchParams(location.search).get('sync') || localStorage.getItem('sn_sync_key') || DEFAULT_SYNC_KEY,
   firebaseUrl: localStorage.getItem('sn_firebase_url') || '',
+  gdriveUrl: localStorage.getItem('sn_gdrive_url') || '',
+  gdriveSecret: localStorage.getItem('sn_gdrive_secret') || '',
   lastCloudKey: null,
   lastRev: null,
   hasPendingPush: false,
@@ -1425,7 +1427,7 @@ async function ensureMathAndMarkdownLoaded() {
 ensureMathAndMarkdownLoaded();
 
 if ('caches' in window) {
-  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v22').forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v23').forEach(k => caches.delete(k))).catch(() => {});
 }
 
 function formatAIChatResponse(raw) {
@@ -2812,6 +2814,42 @@ async function initApp() {
   const playlistBackBtn = document.getElementById('playlistBackBtn');
   if (playlistBackBtn) playlistBackBtn.addEventListener('click', closePlaylistViewer);
 
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const res = String(reader.result || '');
+      const comma = res.indexOf(',');
+      resolve(comma >= 0 ? res.slice(comma + 1) : res);
+    };
+    reader.onerror = () => reject(reader.error || new Error('Failed to read file'));
+    reader.readAsDataURL(file);
+  });
+}
+
+async function uploadVideoToGoogleDrive(file) {
+  const base64 = await fileToBase64(file);
+  const res = await fetch(state.gdriveUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+    body: JSON.stringify({
+      secret: state.gdriveSecret || '',
+      fileName: file.name,
+      mimeType: file.type || 'video/mp4',
+      data: base64
+    })
+  });
+  if (!res.ok) throw new Error(`Google Drive upload failed (${res.status})`);
+  const json = await res.json();
+  if (!json || !json.ok || !json.fileId) {
+    throw new Error(json?.error || 'Google Drive upload rejected');
+  }
+  return {
+    fileId: json.fileId,
+    url: `https://drive.google.com/file/d/${encodeURIComponent(json.fileId)}/preview`
+  };
+}
+
   const playlistAddEpBtn = document.getElementById('playlistAddEpBtn');
   const episodeFileInput = document.getElementById('episodeFileInput');
   if (playlistAddEpBtn && episodeFileInput) {
@@ -2831,23 +2869,50 @@ async function initApp() {
       // Sort newly selected files naturally by filename (e.g. 1, 2, 10)
       files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
 
+      const origBtnHtml = playlistAddEpBtn.innerHTML;
+      playlistAddEpBtn.disabled = true;
+
       const now = Date.now();
       let firstAddedId = null;
-      for (let idx = 0; idx < files.length; idx++) {
-        const file = files[idx];
-        const epId = 'ep-' + now.toString(36) + '-' + idx + '-' + Math.random().toString(36).slice(2, 6);
-        const cleanTitle = file.name.replace(/\.[^/.]+$/, '');
-        const epNum = extractEpisodeNumber(cleanTitle, playlist.episodes.length + 1);
+      const useGdrive = Boolean(state.gdriveUrl);
 
-        await writeVideoBlob(epId, file);
-        playlist.episodes.push({
-          id: epId,
-          number: epNum,
-          title: cleanTitle,
-          fileName: file.name,
-          storage: 'idb'
-        });
-        if (!firstAddedId) firstAddedId = epId;
+      try {
+        for (let idx = 0; idx < files.length; idx++) {
+          const file = files[idx];
+          const epId = 'ep-' + now.toString(36) + '-' + idx + '-' + Math.random().toString(36).slice(2, 6);
+          const cleanTitle = file.name.replace(/\.[^/.]+$/, '');
+          const epNum = extractEpisodeNumber(cleanTitle, playlist.episodes.length + 1);
+
+          if (useGdrive) {
+            playlistAddEpBtn.textContent = `Uploading ${idx + 1}/${files.length}...`;
+            const uploaded = await uploadVideoToGoogleDrive(file);
+            playlist.episodes.push({
+              id: epId,
+              number: epNum,
+              title: cleanTitle,
+              fileName: file.name,
+              url: uploaded.url,
+              driveFileId: uploaded.fileId,
+              storage: 'gdrive'
+            });
+          } else {
+            await writeVideoBlob(epId, file);
+            playlist.episodes.push({
+              id: epId,
+              number: epNum,
+              title: cleanTitle,
+              fileName: file.name,
+              storage: 'idb'
+            });
+          }
+          if (!firstAddedId) firstAddedId = epId;
+        }
+      } catch (err) {
+        alert(`Upload error: ${err.message || err}`);
+      } finally {
+        playlistAddEpBtn.disabled = false;
+        playlistAddEpBtn.innerHTML = origBtnHtml;
+        if (window.lucide) window.lucide.createIcons();
       }
 
       if (!state.activeEpisodeId && firstAddedId) {
@@ -3174,6 +3239,10 @@ async function initApp() {
   document.getElementById('cloudConfigBtn').addEventListener('click', () => {
     document.getElementById('syncKeyInput').value = state.syncKey;
     document.getElementById('firebaseUrlInput').value = state.firebaseUrl;
+    const gdUrl = document.getElementById('gdriveUrlInput');
+    const gdSec = document.getElementById('gdriveSecretInput');
+    if (gdUrl) gdUrl.value = state.gdriveUrl;
+    if (gdSec) gdSec.value = state.gdriveSecret;
     cloudModal.classList.remove('hidden');
     cloudModal.classList.add('flex');
     state.activeModal = 'cloud';
@@ -3212,11 +3281,17 @@ async function initApp() {
     e.preventDefault();
     const newKey = document.getElementById('syncKeyInput').value.trim() || DEFAULT_SYNC_KEY;
     const newFb = document.getElementById('firebaseUrlInput').value.trim();
+    const newGdUrl = (document.getElementById('gdriveUrlInput')?.value || '').trim();
+    const newGdSec = (document.getElementById('gdriveSecretInput')?.value || '').trim();
 
     state.syncKey = newKey;
     state.firebaseUrl = newFb;
+    state.gdriveUrl = newGdUrl;
+    state.gdriveSecret = newGdSec;
     localStorage.setItem('sn_sync_key', newKey);
     localStorage.setItem('sn_firebase_url', newFb);
+    localStorage.setItem('sn_gdrive_url', newGdUrl);
+    localStorage.setItem('sn_gdrive_secret', newGdSec);
 
     closeCloudModal();
     await pullFromCloud();
