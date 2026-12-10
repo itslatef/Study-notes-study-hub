@@ -1427,7 +1427,7 @@ async function ensureMathAndMarkdownLoaded() {
 ensureMathAndMarkdownLoaded();
 
 if ('caches' in window) {
-  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v23').forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v24').forEach(k => caches.delete(k))).catch(() => {});
 }
 
 function formatAIChatResponse(raw) {
@@ -2877,25 +2877,53 @@ async function uploadVideoToGoogleDrive(file) {
       const useGdrive = Boolean(state.gdriveUrl);
 
       try {
-        for (let idx = 0; idx < files.length; idx++) {
-          const file = files[idx];
-          const epId = 'ep-' + now.toString(36) + '-' + idx + '-' + Math.random().toString(36).slice(2, 6);
-          const cleanTitle = file.name.replace(/\.[^/.]+$/, '');
-          const epNum = extractEpisodeNumber(cleanTitle, playlist.episodes.length + 1);
+        if (useGdrive) {
+          const CONCURRENCY = 3;
+          let completed = 0;
+          let nextIndex = 0;
+          const results = new Array(files.length);
 
-          if (useGdrive) {
-            playlistAddEpBtn.textContent = `Uploading ${idx + 1}/${files.length}...`;
-            const uploaded = await uploadVideoToGoogleDrive(file);
-            playlist.episodes.push({
-              id: epId,
-              number: epNum,
-              title: cleanTitle,
-              fileName: file.name,
-              url: uploaded.url,
-              driveFileId: uploaded.fileId,
-              storage: 'gdrive'
-            });
-          } else {
+          playlistAddEpBtn.textContent = `Uploading 0/${files.length}...`;
+
+          const worker = async () => {
+            while (nextIndex < files.length) {
+              const idx = nextIndex++;
+              const file = files[idx];
+              const epId = 'ep-' + now.toString(36) + '-' + idx + '-' + Math.random().toString(36).slice(2, 6);
+              const cleanTitle = file.name.replace(/\.[^/.]+$/, '');
+              const epNum = extractEpisodeNumber(cleanTitle, playlist.episodes.length + idx + 1);
+
+              const uploaded = await uploadVideoToGoogleDrive(file);
+              results[idx] = {
+                id: epId,
+                number: epNum,
+                title: cleanTitle,
+                fileName: file.name,
+                url: uploaded.url,
+                driveFileId: uploaded.fileId,
+                storage: 'gdrive'
+              };
+              completed++;
+              playlistAddEpBtn.textContent = `Uploading ${completed}/${files.length}...`;
+            }
+          };
+
+          const workers = Array.from({ length: Math.min(CONCURRENCY, files.length) }, () => worker());
+          await Promise.all(workers);
+
+          for (const ep of results) {
+            if (ep) {
+              playlist.episodes.push(ep);
+              if (!firstAddedId) firstAddedId = ep.id;
+            }
+          }
+        } else {
+          for (let idx = 0; idx < files.length; idx++) {
+            const file = files[idx];
+            const epId = 'ep-' + now.toString(36) + '-' + idx + '-' + Math.random().toString(36).slice(2, 6);
+            const cleanTitle = file.name.replace(/\.[^/.]+$/, '');
+            const epNum = extractEpisodeNumber(cleanTitle, playlist.episodes.length + 1);
+
             await writeVideoBlob(epId, file);
             playlist.episodes.push({
               id: epId,
@@ -2904,8 +2932,8 @@ async function uploadVideoToGoogleDrive(file) {
               fileName: file.name,
               storage: 'idb'
             });
+            if (!firstAddedId) firstAddedId = epId;
           }
-          if (!firstAddedId) firstAddedId = epId;
         }
       } catch (err) {
         alert(`Upload error: ${err.message || err}`);
