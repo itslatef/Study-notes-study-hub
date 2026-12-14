@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1797261552662,
+  "updatedAt": 1797261557936,
   "series": [
     {
       "tag": "videos-gdi-2-daten-und-information",
@@ -135,6 +135,79 @@
           "title": "video_07_funktionen_der_stack_und_klausur_durchlaeufe",
           "fileName": "video_07_funktionen_der_stack_und_klausur_durchlaeufe.mp4",
           "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-3-rechneraufbau-und-assembly/video_07_funktionen_der_stack_und_klausur_durchlaeufe.mp4",
+          "storage": "url"
+        }
+      ]
+    },
+    {
+      "tag": "videos-mathe3-1-reelle-zahlen",
+      "subject": "Mathe 3",
+      "lesson": "1-Reelle Zahlen",
+      "playlistName": "Lecture Videos",
+      "updatedAt": 1797261557936,
+      "episodes": [
+        {
+          "id": "ep-videos-mathe3-1-reelle-zahlen-1",
+          "number": 1,
+          "title": "video_01_das_fundament_der_analysis_und_koerperaxiome",
+          "fileName": "video_01_das_fundament_der_analysis_und_koerperaxiome.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-1-reelle-zahlen/video_01_das_fundament_der_analysis_und_koerperaxiome.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-1-reelle-zahlen-2",
+          "number": 2,
+          "title": "video_02_angeordnete_koerper_und_rechnen_mit_ungleichungen",
+          "fileName": "video_02_angeordnete_koerper_und_rechnen_mit_ungleichungen.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-1-reelle-zahlen/video_02_angeordnete_koerper_und_rechnen_mit_ungleichungen.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-1-reelle-zahlen-3",
+          "number": 3,
+          "title": "video_03_intervalle_betraege_und_epsilon_umgebungen",
+          "fileName": "video_03_intervalle_betraege_und_epsilon_umgebungen.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-1-reelle-zahlen/video_03_intervalle_betraege_und_epsilon_umgebungen.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-1-reelle-zahlen-4",
+          "number": 4,
+          "title": "video_04_schranken_maximum_und_supremum",
+          "fileName": "video_04_schranken_maximum_und_supremum.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-1-reelle-zahlen/video_04_schranken_maximum_und_supremum.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-1-reelle-zahlen-5",
+          "number": 5,
+          "title": "video_05_vollstaendigkeit_von_r_luecken_in_q_und_archimedisches_prinzip",
+          "fileName": "video_05_vollstaendigkeit_von_r_luecken_in_q_und_archimedisches_prinzip.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-1-reelle-zahlen/video_05_vollstaendigkeit_von_r_luecken_in_q_und_archimedisches_prinzip.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-1-reelle-zahlen-6",
+          "number": 6,
+          "title": "video_06_klausur_training_schranken_parabeln_und_supremumsbeweis",
+          "fileName": "video_06_klausur_training_schranken_parabeln_und_supremumsbeweis.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-1-reelle-zahlen/video_06_klausur_training_schranken_parabeln_und_supremumsbeweis.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-1-reelle-zahlen-7",
+          "number": 7,
+          "title": "video_07_klausur_training_vereinigungen_parabeln_und_infimumsbeweis",
+          "fileName": "video_07_klausur_training_vereinigungen_parabeln_und_infimumsbeweis.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-1-reelle-zahlen/video_07_klausur_training_vereinigungen_parabeln_und_infimumsbeweis.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-1-reelle-zahlen-8",
+          "number": 8,
+          "title": "video_08_vollstaendige_induktion_zur_wiederholung",
+          "fileName": "video_08_vollstaendige_induktion_zur_wiederholung.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-1-reelle-zahlen/video_08_vollstaendige_induktion_zur_wiederholung.mp4",
           "storage": "url"
         }
       ]
