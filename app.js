@@ -421,6 +421,7 @@ async function pullFromCloud(silent = false) {
           await pushToCloud();
         }
       }
+      await syncPermanentVideoCatalog();
       setSyncIndicator('online', 'Synced (Firebase)');
       return;
     }
@@ -480,12 +481,168 @@ async function pullFromCloud(silent = false) {
       await pushToCloud();
     }
 
+    await syncPermanentVideoCatalog();
     setSyncIndicator('online', 'Cloud Synced');
   } catch {
+    await syncPermanentVideoCatalog().catch(() => {});
     if (!silent) setSyncIndicator('local', 'Saved Locally');
   } finally {
     state.isPulling = false;
   }
+}
+
+const CATALOG_SUBJECT_ALIASES = {
+  'dbs2': 'datenbaksysteme ii',
+  'dbs 2': 'datenbaksysteme ii',
+  'datenbanksysteme 2': 'datenbaksysteme ii',
+  'datenbanksysteme ii': 'datenbaksysteme ii',
+  'mathe3': 'mathe 3',
+  'mathe 3': 'mathe 3',
+  'mathematik 3': 'mathe 3',
+  'gdi': 'gdi'
+};
+
+function normalizeCatalogName(text) {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim();
+}
+
+function normalizeCatalogLesson(text) {
+  return normalizeCatalogName(text).replace(/^0+(\d+)\b/, '$1');
+}
+
+async function syncPermanentVideoCatalog() {
+  let catalog = null;
+  const bust = Date.now();
+  const urls = [
+    `./videos-catalog.json?_t=${bust}`,
+    `https://raw.githubusercontent.com/itslatef/Study-notes-study-hub/main/videos-catalog.json?_t=${bust}`
+  ];
+  for (const u of urls) {
+    try {
+      const r = await fetch(u, { cache: 'no-store' });
+      if (r.ok) {
+        const parsed = await r.json();
+        if (parsed && Array.isArray(parsed.series)) {
+          catalog = parsed;
+          break;
+        }
+      }
+    } catch {
+      // Try fallback URL
+    }
+  }
+  if (!catalog || !catalog.series.length) return false;
+
+  let changed = false;
+  const now = Date.now();
+
+  for (const entry of catalog.series) {
+    if (!entry || !entry.subject || !entry.lesson || !Array.isArray(entry.episodes) || !entry.episodes.length) continue;
+    const entryUpdated = Number(entry.updatedAt) || now;
+    const plName = entry.playlistName || 'Lecture Videos';
+
+    // 1. Find or create Subject root folder
+    const subjNorm = normalizeCatalogName(entry.subject);
+    const subjTarget = CATALOG_SUBJECT_ALIASES[subjNorm] || subjNorm;
+    const roots = state.items.filter(i => i.type === 'folder' && !i.parentId && !i.deletedAt);
+    let subjFolder = roots.find(f => {
+      const fn = normalizeCatalogName(f.name);
+      return fn === subjTarget || (CATALOG_SUBJECT_ALIASES[fn] || fn) === subjTarget;
+    }) || roots.find(f => {
+      const fn = normalizeCatalogName(f.name);
+      return fn && subjTarget && (fn.includes(subjTarget) || subjTarget.includes(fn));
+    });
+
+    if (!subjFolder) {
+      subjFolder = {
+        id: `fld-cat-${subjTarget.replace(/\s+/g, '-')}`,
+        parentId: null,
+        type: 'folder',
+        name: entry.subject,
+        color: '#6366f1',
+        icon: '',
+        updatedAt: entryUpdated
+      };
+      state.items.push(subjFolder);
+      changed = true;
+    }
+
+    // 2. Find or create Lesson subfolder
+    const lesTarget = normalizeCatalogLesson(entry.lesson);
+    const children = state.items.filter(i => i.type === 'folder' && i.parentId === subjFolder.id && !i.deletedAt);
+    let lessonFolder = children.find(f => normalizeCatalogLesson(f.name) === lesTarget)
+      || children.find(f => {
+        const fn = normalizeCatalogLesson(f.name);
+        return fn && lesTarget && (fn.includes(lesTarget) || lesTarget.includes(fn));
+      });
+
+    if (!lessonFolder) {
+      lessonFolder = {
+        id: `fld-cat-${(entry.tag || lesTarget).replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}`,
+        parentId: subjFolder.id,
+        type: 'folder',
+        name: entry.lesson,
+        color: '#14b8a6',
+        icon: '',
+        updatedAt: entryUpdated
+      };
+      state.items.push(lessonFolder);
+      changed = true;
+    }
+
+    // 3. Find or create Lecture Videos playlist inside Lesson folder
+    const existingPls = state.items.filter(i => i.type === 'playlist' && i.parentId === lessonFolder.id);
+    let targetPl = existingPls.find(p => !p.deletedAt && (p.name || '').trim().toLowerCase() === plName.toLowerCase());
+    if (!targetPl) {
+      targetPl = existingPls.find(p => !p.deletedAt && (!Array.isArray(p.episodes) || p.episodes.length === 0));
+    }
+
+    const stablePlId = `vid-cat-${(entry.tag || lesTarget).replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}`;
+    if (!targetPl) {
+      const deletedMatch = existingPls.find(p => p.id === stablePlId && p.deletedAt && p.deletedAt >= entryUpdated);
+      if (deletedMatch) continue;
+      targetPl = {
+        id: stablePlId,
+        parentId: lessonFolder.id,
+        type: 'playlist',
+        name: plName,
+        episodes: entry.episodes,
+        order: 0,
+        updatedAt: entryUpdated
+      };
+      state.items.push(targetPl);
+      changed = true;
+    } else {
+      const curUrls = (targetPl.episodes || []).map(e => `${e.number}|${e.title}|${e.url || ''}`).join('\n');
+      const newUrls = entry.episodes.map(e => `${e.number}|${e.title}|${e.url || ''}`).join('\n');
+      if (curUrls !== newUrls || targetPl.name !== plName) {
+        targetPl.name = plName;
+        targetPl.episodes = entry.episodes;
+        targetPl.updatedAt = Math.max(targetPl.updatedAt || 0, entryUpdated);
+        changed = true;
+      }
+    }
+  }
+
+  if (changed) {
+    state.updatedAt = Math.max(state.updatedAt || 0, Number(catalog.updatedAt) || now);
+    await writeLocalState({
+      items: state.items,
+      updatedAt: state.updatedAt,
+      lastCloudKey: state.lastCloudKey,
+      lastRev: state.lastRev,
+      hasPendingPush: state.hasPendingPush
+    });
+    renderAll();
+    if (state.viewingPlaylistId) {
+      renderPlaylistViewer();
+    }
+  }
+  return changed;
 }
 
 function subscribeRealtimeCloud() {
