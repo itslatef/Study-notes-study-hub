@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1797261557936,
+  "updatedAt": 1797287736353,
   "series": [
     {
       "tag": "videos-gdi-2-daten-und-information",
@@ -208,6 +208,71 @@
           "title": "video_08_vollstaendige_induktion_zur_wiederholung",
           "fileName": "video_08_vollstaendige_induktion_zur_wiederholung.mp4",
           "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-1-reelle-zahlen/video_08_vollstaendige_induktion_zur_wiederholung.mp4",
+          "storage": "url"
+        }
+      ]
+    },
+    {
+      "tag": "videos-mathe3-2-folgen-und-reihen-i",
+      "subject": "Mathe3",
+      "lesson": "2-Folgen und Reihen I",
+      "playlistName": "Lecture Videos",
+      "updatedAt": 1797287736353,
+      "episodes": [
+        {
+          "id": "ep-videos-mathe3-2-folgen-und-reihen-i-1",
+          "number": 1,
+          "title": "video_01_was_sind_reelle_folgen_heron_verfahren_und_bildungsgesetze",
+          "fileName": "video_01_was_sind_reelle_folgen_heron_verfahren_und_bildungsgesetze.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-2-folgen-und-reihen-i/video_01_was_sind_reelle_folgen_heron_verfahren_und_bildungsgesetze.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-2-folgen-und-reihen-i-2",
+          "number": 2,
+          "title": "video_02_konvergenz_und_epsilon_definition_einfach_verstehen",
+          "fileName": "video_02_konvergenz_und_epsilon_definition_einfach_verstehen.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-2-folgen-und-reihen-i/video_02_konvergenz_und_epsilon_definition_einfach_verstehen.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-2-folgen-und-reihen-i-3",
+          "number": 3,
+          "title": "video_03_epsilon_beweise_meistern_uebung_und_hausuebung",
+          "fileName": "video_03_epsilon_beweise_meistern_uebung_und_hausuebung.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-2-folgen-und-reihen-i/video_03_epsilon_beweise_meistern_uebung_und_hausuebung.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-2-folgen-und-reihen-i-4",
+          "number": 4,
+          "title": "video_04_teilfolgen_beschraenktheit_und_der_nullfolgen_trick",
+          "fileName": "video_04_teilfolgen_beschraenktheit_und_der_nullfolgen_trick.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-2-folgen-und-reihen-i/video_04_teilfolgen_beschraenktheit_und_der_nullfolgen_trick.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-2-folgen-und-reihen-i-5",
+          "number": 5,
+          "title": "video_05_rechenregeln_polynomquotienten_und_das_quetschlemma",
+          "fileName": "video_05_rechenregeln_polynomquotienten_und_das_quetschlemma.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-2-folgen-und-reihen-i/video_05_rechenregeln_polynomquotienten_und_das_quetschlemma.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-2-folgen-und-reihen-i-6",
+          "number": 6,
+          "title": "video_06_uneigentliche_konvergenz_verbotene_ausdruecke_und_wurzeldifferenzen",
+          "fileName": "video_06_uneigentliche_konvergenz_verbotene_ausdruecke_und_wurzeldifferenzen.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-2-folgen-und-reihen-i/video_06_uneigentliche_konvergenz_verbotene_ausdruecke_und_wurzeldifferenzen.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-2-folgen-und-reihen-i-7",
+          "number": 7,
+          "title": "video_07_wichtige_folgengrenzwerte_geometrie_wachstum_und_exponentialfolge",
+          "fileName": "video_07_wichtige_folgengrenzwerte_geometrie_wachstum_und_exponentialfolge.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-2-folgen-und-reihen-i/video_07_wichtige_folgengrenzwerte_geometrie_wachstum_und_exponentialfolge.mp4",
           "storage": "url"
         }
       ]
