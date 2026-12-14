@@ -1,0 +1,62 @@
+{
+  "updatedAt": 1797261547750,
+  "series": [
+    {
+      "tag": "videos-gdi-2-daten-und-information",
+      "subject": "GDI",
+      "lesson": "2-Daten und Information",
+      "playlistName": "Lecture Videos",
+      "updatedAt": 1797261547750,
+      "episodes": [
+        {
+          "id": "ep-videos-gdi-2-daten-und-information-1",
+          "number": 1,
+          "title": "video_01_daten_information_und_die_welt_in_zahlen",
+          "fileName": "video_01_daten_information_und_die_welt_in_zahlen.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-2-daten-und-information/video_01_daten_information_und_die_welt_in_zahlen.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-gdi-2-daten-und-information-2",
+          "number": 2,
+          "title": "video_02_stellenwertsysteme_binaer_und_hexadezimal",
+          "fileName": "video_02_stellenwertsysteme_binaer_und_hexadezimal.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-2-daten-und-information/video_02_stellenwertsysteme_binaer_und_hexadezimal.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-gdi-2-daten-und-information-3",
+          "number": 3,
+          "title": "video_03_binaer_rechnen_und_das_zweierkomplement",
+          "fileName": "video_03_binaer_rechnen_und_das_zweierkomplement.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-2-daten-und-information/video_03_binaer_rechnen_und_das_zweierkomplement.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-gdi-2-daten-und-information-4",
+          "number": 4,
+          "title": "video_04_gleitkommazahlen_grundidee_normalisierung_und_rechnen",
+          "fileName": "video_04_gleitkommazahlen_grundidee_normalisierung_und_rechnen.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-2-daten-und-information/video_04_gleitkommazahlen_grundidee_normalisierung_und_rechnen.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-gdi-2-daten-und-information-5",
+          "number": 5,
+          "title": "video_05_ieee_754_bias_1_bit_optimierung_und_klausur_rechnen",
+          "fileName": "video_05_ieee_754_bias_1_bit_optimierung_und_klausur_rechnen.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-2-daten-und-information/video_05_ieee_754_bias_1_bit_optimierung_und_klausur_rechnen.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-gdi-2-daten-und-information-6",
+          "number": 6,
+          "title": "video_06_ascii_unicode_utf_8_und_strings_im_speicher",
+          "fileName": "video_06_ascii_unicode_utf_8_und_strings_im_speicher.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-2-daten-und-information/video_06_ascii_unicode_utf_8_und_strings_im_speicher.mp4",
+          "storage": "url"
+        }
+      ]
+    }
+  ]
+}
