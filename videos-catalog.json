@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1797261547750,
+  "updatedAt": 1797261552662,
   "series": [
     {
       "tag": "videos-gdi-2-daten-und-information",
@@ -54,6 +54,87 @@
           "title": "video_06_ascii_unicode_utf_8_und_strings_im_speicher",
           "fileName": "video_06_ascii_unicode_utf_8_und_strings_im_speicher.mp4",
           "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-2-daten-und-information/video_06_ascii_unicode_utf_8_und_strings_im_speicher.mp4",
+          "storage": "url"
+        }
+      ]
+    },
+    {
+      "tag": "videos-gdi-3-rechneraufbau-und-assembly",
+      "subject": "GDI",
+      "lesson": "3-Rechneraufbau und Assembly",
+      "playlistName": "Lecture Videos",
+      "updatedAt": 1797261552662,
+      "episodes": [
+        {
+          "id": "ep-videos-gdi-3-rechneraufbau-und-assembly-1",
+          "number": 1,
+          "title": "video_01_von_transistoren_zu_logischen_gattern",
+          "fileName": "video_01_von_transistoren_zu_logischen_gattern.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-3-rechneraufbau-und-assembly/video_01_von_transistoren_zu_logischen_gattern.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-gdi-3-rechneraufbau-und-assembly-2",
+          "number": 2,
+          "title": "video_01a_vom_transistor_zum_logik_gatter",
+          "fileName": "video_01a_vom_transistor_zum_logik_gatter.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-3-rechneraufbau-und-assembly/video_01a_vom_transistor_zum_logik_gatter.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-gdi-3-rechneraufbau-und-assembly-3",
+          "number": 3,
+          "title": "video_01b_von_der_wertetabelle_zur_schaltung",
+          "fileName": "video_01b_von_der_wertetabelle_zur_schaltung.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-3-rechneraufbau-und-assembly/video_01b_von_der_wertetabelle_zur_schaltung.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-gdi-3-rechneraufbau-und-assembly-4",
+          "number": 4,
+          "title": "video_02_speichern_und_rechnen_mit_gattern",
+          "fileName": "video_02_speichern_und_rechnen_mit_gattern.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-3-rechneraufbau-und-assembly/video_02_speichern_und_rechnen_mit_gattern.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-gdi-3-rechneraufbau-und-assembly-5",
+          "number": 5,
+          "title": "video_03_prozessor_von_neumann_zyklus_und_architekturen",
+          "fileName": "video_03_prozessor_von_neumann_zyklus_und_architekturen.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-3-rechneraufbau-und-assembly/video_03_prozessor_von_neumann_zyklus_und_architekturen.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-gdi-3-rechneraufbau-und-assembly-6",
+          "number": 6,
+          "title": "video_04_arbeitsspeicher_cache_magie_und_speicher_hierarchie",
+          "fileName": "video_04_arbeitsspeicher_cache_magie_und_speicher_hierarchie.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-3-rechneraufbau-und-assembly/video_04_arbeitsspeicher_cache_magie_und_speicher_hierarchie.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-gdi-3-rechneraufbau-und-assembly-7",
+          "number": 7,
+          "title": "video_05_x86_assembly_basics_register_syntax_und_adressierungsarten",
+          "fileName": "video_05_x86_assembly_basics_register_syntax_und_adressierungsarten.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-3-rechneraufbau-und-assembly/video_05_x86_assembly_basics_register_syntax_und_adressierungsarten.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-gdi-3-rechneraufbau-und-assembly-8",
+          "number": 8,
+          "title": "video_06_flags_spruenge_schleifen_und_strings_in_assembly",
+          "fileName": "video_06_flags_spruenge_schleifen_und_strings_in_assembly.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-3-rechneraufbau-und-assembly/video_06_flags_spruenge_schleifen_und_strings_in_assembly.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-gdi-3-rechneraufbau-und-assembly-9",
+          "number": 9,
+          "title": "video_07_funktionen_der_stack_und_klausur_durchlaeufe",
+          "fileName": "video_07_funktionen_der_stack_und_klausur_durchlaeufe.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-3-rechneraufbau-und-assembly/video_07_funktionen_der_stack_und_klausur_durchlaeufe.mp4",
           "storage": "url"
         }
       ]
