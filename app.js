@@ -302,8 +302,7 @@ function mergeItemLists(localItems, remoteItems) {
 }
 
 async function applyRemoteSnapshot(remoteItems, remoteUpdatedAt, remoteKey = null, remoteRev = null) {
-  const isUnsyncedLocalData = !state.lastCloudKey && (state.updatedAt || 0) > 1 && state.items.length > 0;
-  const shouldMerge = state.hasPendingPush || isUnsyncedLocalData;
+  const shouldMerge = Boolean(state.hasPendingPush);
   if (shouldMerge) {
     state.items = mergeItemLists(state.items, remoteItems);
     state.updatedAt = Math.max(Date.now(), state.updatedAt || 0, remoteUpdatedAt || 0);
@@ -477,7 +476,7 @@ async function pullFromCloud(silent = false) {
           );
         }
       }
-    } else if ((!latestEntry && state.items.length > 0) || state.hasPendingPush) {
+    } else if (state.hasPendingPush) {
       await pushToCloud();
     }
 
@@ -1584,7 +1583,7 @@ async function ensureMathAndMarkdownLoaded() {
 ensureMathAndMarkdownLoaded();
 
 if ('caches' in window) {
-  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v24').forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v25').forEach(k => caches.delete(k))).catch(() => {});
 }
 
 function formatAIChatResponse(raw) {
@@ -1661,10 +1660,10 @@ function toggleAiCopilot(forceOpen) {
   }
 }
 
-// --- Browser History & Persistent Navigation ---
+// --- Browser History & Session Navigation ---
 function saveNavPosition() {
   try {
-    localStorage.setItem(`sn_nav_${state.syncKey}`, JSON.stringify({
+    sessionStorage.setItem(`sn_nav_${state.syncKey}`, JSON.stringify({
       folderId: state.currentFolderId || null,
       fileId: state.viewingFileId || null,
       playlistId: state.viewingPlaylistId || null,
@@ -1677,7 +1676,8 @@ function saveNavPosition() {
 
 function loadNavPosition() {
   try {
-    const raw = localStorage.getItem(`sn_nav_${state.syncKey}`);
+    localStorage.removeItem(`sn_nav_${state.syncKey}`);
+    const raw = sessionStorage.getItem(`sn_nav_${state.syncKey}`);
     return raw ? JSON.parse(raw) : null;
   } catch {
     return null;
@@ -2028,7 +2028,6 @@ function openViewer(fileId, fromHistory = false) {
 
   iframe.srcdoc = file.htmlContent;
   overlay.classList.remove('hidden');
-  renderAiMessages();
   if (window.lucide) window.lucide.createIcons();
 
   if (!fromHistory) {
@@ -2041,7 +2040,6 @@ function closeViewerDom() {
   const iframe = document.getElementById('viewerIframe');
   iframe.srcdoc = '';
   overlay.classList.add('hidden');
-  toggleAiCopilot(false);
   state.viewingFileId = null;
   saveNavPosition();
 }
@@ -2432,12 +2430,11 @@ async function initApp() {
     state.lastRev = localData.lastRev || null;
     state.hasPendingPush = Boolean(localData.hasPendingPush);
   } else {
-    state.items = getInitialSeed();
-    state.updatedAt = 1;
+    state.items = [];
+    state.updatedAt = 0;
     state.lastCloudKey = null;
     state.lastRev = null;
     state.hasPendingPush = false;
-    await writeLocalState({ items: state.items, updatedAt: state.updatedAt });
   }
 
   state.items.filter(i => i.type === 'folder' && i.parentId === null).forEach(f => {
@@ -3305,119 +3302,6 @@ async function uploadVideoToGoogleDrive(file) {
   document.getElementById('viewerBackBtn').addEventListener('click', () => {
     closeViewer();
   });
-
-  // Embedded Gemini Copilot Sidebar Controls
-  document.getElementById('aiToggleBtn').addEventListener('click', () => {
-    toggleAiCopilot();
-  });
-
-  document.getElementById('aiCloseBtn').addEventListener('click', () => {
-    toggleAiCopilot(false);
-  });
-
-  document.getElementById('aiKeyBtn').addEventListener('click', () => {
-    const current = localStorage.getItem('study_notes_openrouter_key') || '';
-    const entered = prompt('Enter Custom OpenRouter API Key (leave empty to use built-in key):', current);
-    if (entered !== null) {
-      if (entered.trim()) {
-        localStorage.setItem('study_notes_openrouter_key', entered.trim());
-      } else {
-        localStorage.removeItem('study_notes_openrouter_key');
-      }
-    }
-  });
-
-  document.getElementById('aiClearBtn').addEventListener('click', () => {
-    const fileId = state.viewingFileId || 'global';
-    state.chatHistory[fileId] = [];
-    renderAiMessages();
-  });
-
-  document.getElementById('aiChatForm').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    const input = document.getElementById('aiPromptInput');
-    const userMessage = input.value.trim();
-    if (!userMessage) return;
-    input.value = '';
-
-    const fileId = state.viewingFileId || 'global';
-    if (!state.chatHistory[fileId]) state.chatHistory[fileId] = [];
-
-    const iframe = document.getElementById('viewerIframe');
-    let pageContext = '';
-    let selectedText = '';
-    try {
-      pageContext = (iframe.contentDocument?.body?.innerText || '').slice(0, 25000);
-      selectedText = (iframe.contentWindow?.getSelection()?.toString() || '').trim();
-    } catch {
-      const currentFile = state.items.find(i => i.id === fileId);
-      if (currentFile) pageContext = currentFile.htmlContent.slice(0, 25000);
-    }
-
-    state.chatHistory[fileId].push({ role: 'user', text: userMessage });
-    renderAiMessages();
-
-    const selectedModel = document.getElementById('aiModelSelect').value || 'openrouter/free';
-    const rawKey = localStorage.getItem('study_notes_openrouter_key') || DEFAULT_KEY;
-    const activeKey = rawKey.trim().replace(/^Sk-or-v1-/, 'sk-or-v1-');
-
-    const lessonContext = [
-      pageContext ? `[Lesson Content]:\n${pageContext}` : '',
-      selectedText ? `[Highlighted Text]:\n${selectedText}` : ''
-    ].filter(Boolean).join('\n\n');
-
-    const messagesPayload = [
-      { role: 'system', content: 'You are an expert University Tutor for Applied CS & Math. Answer in Arabic/German.' },
-      { role: 'user', content: `Context:\n${lessonContext}\n\nQuestion:\n${userMessage}` }
-    ];
-
-    const callOpenRouter = async (modelId) => {
-      const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Authorization': 'Bearer ' + activeKey,
-          'HTTP-Referer': 'https://itslatef.github.io',
-          'X-Title': 'Study Notes',
-          'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-          model: modelId,
-          messages: messagesPayload
-        })
-      });
-      return await response.json();
-    };
-
-    const sendBtn = document.getElementById('aiSendBtn');
-    sendBtn.disabled = true;
-    sendBtn.textContent = '...';
-
-    const extractReply = (d) => {
-      const m = d?.choices?.[0]?.message;
-      return (m?.content && m.content.trim()) || (m?.reasoning && m.reasoning.trim()) || '';
-    };
-
-    try {
-      let data = await callOpenRouter(selectedModel);
-      let aiText = extractReply(data);
-      if (!aiText && selectedModel !== 'openrouter/free') {
-        data = await callOpenRouter('openrouter/free');
-        aiText = extractReply(data);
-      }
-      if (!aiText) {
-        aiText = data?.error?.message ? `API Error: ${data.error.message}` : 'No response.';
-      }
-      state.chatHistory[fileId].push({ role: 'model', text: aiText });
-    } catch (err) {
-      state.chatHistory[fileId].push({ role: 'model', text: `Connection Error: ${err.message}` });
-    } finally {
-      sendBtn.disabled = false;
-      sendBtn.textContent = 'Send';
-      renderAiMessages();
-    }
-  });
-
-  loadFreeOpenRouterModels();
 
   // Cloud Config Modal
   const cloudModal = document.getElementById('cloudModal');
