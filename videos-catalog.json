@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1797349434228,
+  "updatedAt": 1797714481890,
   "series": [
     {
       "tag": "videos-gdi-2-daten-und-information",
@@ -346,6 +346,63 @@
           "title": "video_07_wichtige_folgengrenzwerte_geometrie_wachstum_und_exponentialfolge",
           "fileName": "video_07_wichtige_folgengrenzwerte_geometrie_wachstum_und_exponentialfolge.mp4",
           "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-2-folgen-und-reihen-i/video_07_wichtige_folgengrenzwerte_geometrie_wachstum_und_exponentialfolge.mp4",
+          "storage": "url"
+        }
+      ]
+    },
+    {
+      "tag": "videos-mathe3-4-folgen-und-reihen-iii",
+      "subject": "Mathe3",
+      "lesson": "4-Folgen und Reihen III",
+      "playlistName": "Lecture Videos",
+      "updatedAt": 1797714481890,
+      "episodes": [
+        {
+          "id": "ep-videos-mathe3-4-folgen-und-reihen-iii-1",
+          "number": 1,
+          "title": "video_01_rechenregeln_und_indexverschiebung_fuer_reihen",
+          "fileName": "video_01_rechenregeln_und_indexverschiebung_fuer_reihen.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-4-folgen-und-reihen-iii/video_01_rechenregeln_und_indexverschiebung_fuer_reihen.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-4-folgen-und-reihen-iii-2",
+          "number": 2,
+          "title": "video_02_majoranten_und_leibniz_kriterium",
+          "fileName": "video_02_majoranten_und_leibniz_kriterium.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-4-folgen-und-reihen-iii/video_02_majoranten_und_leibniz_kriterium.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-4-folgen-und-reihen-iii-3",
+          "number": 3,
+          "title": "video_03_quotienten_wurzel_und_nullfolgenkriterium",
+          "fileName": "video_03_quotienten_wurzel_und_nullfolgenkriterium.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-4-folgen-und-reihen-iii/video_03_quotienten_wurzel_und_nullfolgenkriterium.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-4-folgen-und-reihen-iii-4",
+          "number": 4,
+          "title": "video_04_funktionenfolgen_und_punktweise_konvergenz",
+          "fileName": "video_04_funktionenfolgen_und_punktweise_konvergenz.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-4-folgen-und-reihen-iii/video_04_funktionenfolgen_und_punktweise_konvergenz.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-4-folgen-und-reihen-iii-5",
+          "number": 5,
+          "title": "video_05_potenzreihen_konvergenzradius_und_randpunkte",
+          "fileName": "video_05_potenzreihen_konvergenzradius_und_randpunkte.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-4-folgen-und-reihen-iii/video_05_potenzreihen_konvergenzradius_und_randpunkte.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-4-folgen-und-reihen-iii-6",
+          "number": 6,
+          "title": "video_06_exponential_sinus_und_kosinusreihe",
+          "fileName": "video_06_exponential_sinus_und_kosinusreihe.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-4-folgen-und-reihen-iii/video_06_exponential_sinus_und_kosinusreihe.mp4",
           "storage": "url"
         }
       ]
