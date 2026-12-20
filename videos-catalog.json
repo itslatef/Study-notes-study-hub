@@ -1,6 +1,63 @@
 {
-  "updatedAt": 1797714481890,
+  "updatedAt": 1797749567491,
   "series": [
+    {
+      "tag": "videos-gdi-02-1-daten-und-ganzzahlen",
+      "subject": "GDI",
+      "lesson": "02.1-Daten und Ganzzahlen",
+      "playlistName": "Lecture Videos",
+      "updatedAt": 1797749567491,
+      "episodes": [
+        {
+          "id": "ep-videos-gdi-02-1-daten-und-ganzzahlen-1",
+          "number": 1,
+          "title": "video_01_daten_information_und_codierung",
+          "fileName": "video_01_daten_information_und_codierung.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-02-1-daten-und-ganzzahlen/video_01_daten_information_und_codierung.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-gdi-02-1-daten-und-ganzzahlen-2",
+          "number": 2,
+          "title": "video_02_stellenwertsysteme_bit_und_byte",
+          "fileName": "video_02_stellenwertsysteme_bit_und_byte.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-02-1-daten-und-ganzzahlen/video_02_stellenwertsysteme_bit_und_byte.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-gdi-02-1-daten-und-ganzzahlen-3",
+          "number": 3,
+          "title": "video_03_hexadezimalzahlen_und_sicheres_umrechnen",
+          "fileName": "video_03_hexadezimalzahlen_und_sicheres_umrechnen.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-02-1-daten-und-ganzzahlen/video_03_hexadezimalzahlen_und_sicheres_umrechnen.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-gdi-02-1-daten-und-ganzzahlen-4",
+          "number": 4,
+          "title": "video_04_zahlenbereiche_datentypen_und_groessen_praefixe",
+          "fileName": "video_04_zahlenbereiche_datentypen_und_groessen_praefixe.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-02-1-daten-und-ganzzahlen/video_04_zahlenbereiche_datentypen_und_groessen_praefixe.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-gdi-02-1-daten-und-ganzzahlen-5",
+          "number": 5,
+          "title": "video_05_binaer_addieren_multiplizieren_und_clever_shiften",
+          "fileName": "video_05_binaer_addieren_multiplizieren_und_clever_shiften.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-02-1-daten-und-ganzzahlen/video_05_binaer_addieren_multiplizieren_und_clever_shiften.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-gdi-02-1-daten-und-ganzzahlen-6",
+          "number": 6,
+          "title": "video_06_negative_zahlen_und_das_zweierkomplement",
+          "fileName": "video_06_negative_zahlen_und_das_zweierkomplement.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-02-1-daten-und-ganzzahlen/video_06_negative_zahlen_und_das_zweierkomplement.mp4",
+          "storage": "url"
+        }
+      ]
+    },
     {
       "tag": "videos-gdi-2-daten-und-information",
       "subject": "GDI",
