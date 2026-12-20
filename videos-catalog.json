@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1797749567491,
+  "updatedAt": 1797772898957,
   "series": [
     {
       "tag": "videos-gdi-02-1-daten-und-ganzzahlen",
@@ -460,6 +460,63 @@
           "title": "video_06_exponential_sinus_und_kosinusreihe",
           "fileName": "video_06_exponential_sinus_und_kosinusreihe.mp4",
           "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-4-folgen-und-reihen-iii/video_06_exponential_sinus_und_kosinusreihe.mp4",
+          "storage": "url"
+        }
+      ]
+    },
+    {
+      "tag": "videos-mathe3-5-stetigkeit-und-grenzwerte-i",
+      "subject": "Mathe3",
+      "lesson": "5-Stetigkeit und Grenzwerte I",
+      "playlistName": "Lecture Videos",
+      "updatedAt": 1797772898957,
+      "episodes": [
+        {
+          "id": "ep-videos-mathe3-5-stetigkeit-und-grenzwerte-i-1",
+          "number": 1,
+          "title": "video_01_stetigkeit_und_das_folgenkriterium",
+          "fileName": "video_01_stetigkeit_und_das_folgenkriterium.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-5-stetigkeit-und-grenzwerte-i/video_01_stetigkeit_und_das_folgenkriterium.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-5-stetigkeit-und-grenzwerte-i-2",
+          "number": 2,
+          "title": "video_02_das_kriterium_fuer_stetigkeit",
+          "fileName": "video_02_das_kriterium_fuer_stetigkeit.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-5-stetigkeit-und-grenzwerte-i/video_02_das_kriterium_fuer_stetigkeit.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-5-stetigkeit-und-grenzwerte-i-3",
+          "number": 3,
+          "title": "video_03_rechenregeln_verkettung_stetiger_funktionen",
+          "fileName": "video_03_rechenregeln_verkettung_stetiger_funktionen.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-5-stetigkeit-und-grenzwerte-i/video_03_rechenregeln_verkettung_stetiger_funktionen.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-5-stetigkeit-und-grenzwerte-i-4",
+          "number": 4,
+          "title": "video_04_haeufungspunkte_funktionsgrenzwerte",
+          "fileName": "video_04_haeufungspunkte_funktionsgrenzwerte.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-5-stetigkeit-und-grenzwerte-i/video_04_haeufungspunkte_funktionsgrenzwerte.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-5-stetigkeit-und-grenzwerte-i-5",
+          "number": 5,
+          "title": "video_05_rechenregeln_grenzwerte_sicher_berechnen",
+          "fileName": "video_05_rechenregeln_grenzwerte_sicher_berechnen.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-5-stetigkeit-und-grenzwerte-i/video_05_rechenregeln_grenzwerte_sicher_berechnen.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-5-stetigkeit-und-grenzwerte-i-6",
+          "number": 6,
+          "title": "video_06_einseitige_grenzwerte_parameteraufgaben",
+          "fileName": "video_06_einseitige_grenzwerte_parameteraufgaben.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-5-stetigkeit-und-grenzwerte-i/video_06_einseitige_grenzwerte_parameteraufgaben.mp4",
           "storage": "url"
         }
       ]
