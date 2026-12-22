@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1797920626152,
+  "updatedAt": 1797927796454,
   "series": [
     {
       "tag": "videos-gdi-02-1-daten-und-ganzzahlen",
@@ -412,54 +412,70 @@
       "subject": "Mathe3",
       "lesson": "3-Folgen und Reihen II",
       "playlistName": "Lecture Videos",
-      "updatedAt": 1797920626152,
+      "updatedAt": 1797927796454,
       "episodes": [
         {
           "id": "ep-videos-mathe3-3-folgen-und-reihen-ii-1",
           "number": 1,
-          "title": "video_01_monotonie_schranken_und_das_monotoniekriterium",
-          "fileName": "video_01_monotonie_schranken_und_das_monotoniekriterium.mp4",
-          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-3-folgen-und-reihen-ii/video_01_monotonie_schranken_und_das_monotoniekriterium.mp4",
+          "title": "video_01_monotonie_supremum_und_das_monotoniekriterium",
+          "fileName": "video_01_monotonie_supremum_und_das_monotoniekriterium.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-3-folgen-und-reihen-ii/video_01_monotonie_supremum_und_das_monotoniekriterium.mp4",
           "storage": "url"
         },
         {
           "id": "ep-videos-mathe3-3-folgen-und-reihen-ii-2",
           "number": 2,
-          "title": "video_02_rekursive_folgen_heron_verfahren_und_uebung_3",
-          "fileName": "video_02_rekursive_folgen_heron_verfahren_und_uebung_3.mp4",
-          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-3-folgen-und-reihen-ii/video_02_rekursive_folgen_heron_verfahren_und_uebung_3.mp4",
+          "title": "video_02_heron_verfahren_intervallschachtelung_und_bolzano_weierstrass",
+          "fileName": "video_02_heron_verfahren_intervallschachtelung_und_bolzano_weierstrass.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-3-folgen-und-reihen-ii/video_02_heron_verfahren_intervallschachtelung_und_bolzano_weierstrass.mp4",
           "storage": "url"
         },
         {
           "id": "ep-videos-mathe3-3-folgen-und-reihen-ii-3",
           "number": 3,
-          "title": "video_03_hausuebung_3_rekursive_folgen_meistern",
-          "fileName": "video_03_hausuebung_3_rekursive_folgen_meistern.mp4",
-          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-3-folgen-und-reihen-ii/video_03_hausuebung_3_rekursive_folgen_meistern.mp4",
+          "title": "video_03_klausur_klassiker_rekursion_uebung_3_aufgabe_7",
+          "fileName": "video_03_klausur_klassiker_rekursion_uebung_3_aufgabe_7.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-3-folgen-und-reihen-ii/video_03_klausur_klassiker_rekursion_uebung_3_aufgabe_7.mp4",
           "storage": "url"
         },
         {
           "id": "ep-videos-mathe3-3-folgen-und-reihen-ii-4",
           "number": 4,
-          "title": "video_04_intervallschachtelung_satz_von_bolzano_weierstrass",
-          "fileName": "video_04_intervallschachtelung_satz_von_bolzano_weierstrass.mp4",
-          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-3-folgen-und-reihen-ii/video_04_intervallschachtelung_satz_von_bolzano_weierstrass.mp4",
+          "title": "video_04_hausuebung_3_explizite_formel_wurzel_rekursion",
+          "fileName": "video_04_hausuebung_3_explizite_formel_wurzel_rekursion.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-3-folgen-und-reihen-ii/video_04_hausuebung_3_explizite_formel_wurzel_rekursion.mp4",
           "storage": "url"
         },
         {
           "id": "ep-videos-mathe3-3-folgen-und-reihen-ii-5",
           "number": 5,
-          "title": "video_05_unendliche_reihen_nullfolgenkriterium_geometrische_reihen",
-          "fileName": "video_05_unendliche_reihen_nullfolgenkriterium_geometrische_reihen.mp4",
-          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-3-folgen-und-reihen-ii/video_05_unendliche_reihen_nullfolgenkriterium_geometrische_reihen.mp4",
+          "title": "video_05_unendliche_reihen_partialsummen_und_das_nullfolgenkriterium",
+          "fileName": "video_05_unendliche_reihen_partialsummen_und_das_nullfolgenkriterium.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-3-folgen-und-reihen-ii/video_05_unendliche_reihen_partialsummen_und_das_nullfolgenkriterium.mp4",
           "storage": "url"
         },
         {
           "id": "ep-videos-mathe3-3-folgen-und-reihen-ii-6",
           "number": 6,
-          "title": "video_06_teleskopreihen_allgemeine_harmonische_reihen",
-          "fileName": "video_06_teleskopreihen_allgemeine_harmonische_reihen.mp4",
-          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-3-folgen-und-reihen-ii/video_06_teleskopreihen_allgemeine_harmonische_reihen.mp4",
+          "title": "video_06_die_4_wichtigsten_reihen_geometrische_teleskop_und_harmonische_reihen",
+          "fileName": "video_06_die_4_wichtigsten_reihen_geometrische_teleskop_und_harmonische_reihen.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-3-folgen-und-reihen-ii/video_06_die_4_wichtigsten_reihen_geometrische_teleskop_und_harmonische_reihen.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-3-folgen-und-reihen-ii-7",
+          "number": 7,
+          "title": "video_07_klausur_training_reihen_uebung_3_aufgaben_8_und_9",
+          "fileName": "video_07_klausur_training_reihen_uebung_3_aufgaben_8_und_9.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-3-folgen-und-reihen-ii/video_07_klausur_training_reihen_uebung_3_aufgaben_8_und_9.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-3-folgen-und-reihen-ii-8",
+          "number": 8,
+          "title": "video_08_hausuebung_3_aufgabe_9_reihenglieder_vs_partialsummen",
+          "fileName": "video_08_hausuebung_3_aufgabe_9_reihenglieder_vs_partialsummen.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-3-folgen-und-reihen-ii/video_08_hausuebung_3_aufgabe_9_reihenglieder_vs_partialsummen.mp4",
           "storage": "url"
         }
       ]
