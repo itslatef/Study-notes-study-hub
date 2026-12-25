@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1798174812906,
+  "updatedAt": 1798178349740,
   "series": [
     {
       "tag": "videos-gdi-02-1-daten-und-ganzzahlen",
@@ -192,6 +192,71 @@
           "title": "video_07_funktionen_der_stack_und_klausur_durchlaeufe",
           "fileName": "video_07_funktionen_der_stack_und_klausur_durchlaeufe.mp4",
           "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-3-rechneraufbau-und-assembly/video_07_funktionen_der_stack_und_klausur_durchlaeufe.mp4",
+          "storage": "url"
+        }
+      ]
+    },
+    {
+      "tag": "videos-mathe-3-00-induktion",
+      "subject": "Mathe 3",
+      "lesson": "00-Induktion",
+      "playlistName": "Lecture Videos",
+      "updatedAt": 1798178349740,
+      "episodes": [
+        {
+          "id": "ep-videos-mathe-3-00-induktion-1",
+          "number": 1,
+          "title": "video_01_zahlenmengen_und_die_drei_klassischen_beweismethoden",
+          "fileName": "video_01_zahlenmengen_und_die_drei_klassischen_beweismethoden.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe-3-00-induktion/video_01_zahlenmengen_und_die_drei_klassischen_beweismethoden.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe-3-00-induktion-2",
+          "number": 2,
+          "title": "video_02_vollstaendige_induktion_prinzip_schema_und_die_zwei_groessten_fallen",
+          "fileName": "video_02_vollstaendige_induktion_prinzip_schema_und_die_zwei_groessten_fallen.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe-3-00-induktion/video_02_vollstaendige_induktion_prinzip_schema_und_die_zwei_groessten_fallen.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe-3-00-induktion-3",
+          "number": 3,
+          "title": "video_03_summenzeichen_produktzeichen_schleifen_und_dein_erster_induktionsbeweis",
+          "fileName": "video_03_summenzeichen_produktzeichen_schleifen_und_dein_erster_induktionsbeweis.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe-3-00-induktion/video_03_summenzeichen_produktzeichen_schleifen_und_dein_erster_induktionsbeweis.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe-3-00-induktion-4",
+          "number": 4,
+          "title": "video_04_ungleichungen_mit_induktion_aussage_4_und_bernoullische_ungleichung",
+          "fileName": "video_04_ungleichungen_mit_induktion_aussage_4_und_bernoullische_ungleichung.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe-3-00-induktion/video_04_ungleichungen_mit_induktion_aussage_4_und_bernoullische_ungleichung.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe-3-00-induktion-5",
+          "number": 5,
+          "title": "video_05_summenformeln_training_bonusaufgabe_a_4_1_und_a_4_5",
+          "fileName": "video_05_summenformeln_training_bonusaufgabe_a_4_1_und_a_4_5.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe-3-00-induktion/video_05_summenformeln_training_bonusaufgabe_a_4_1_und_a_4_5.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe-3-00-induktion-6",
+          "number": 6,
+          "title": "video_06_teilbarkeit_a_4_3_und_endliche_geometrische_reihe_a_4_4",
+          "fileName": "video_06_teilbarkeit_a_4_3_und_endliche_geometrische_reihe_a_4_4.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe-3-00-induktion/video_06_teilbarkeit_a_4_3_und_endliche_geometrische_reihe_a_4_4.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe-3-00-induktion-7",
+          "number": 7,
+          "title": "video_07_rekursive_programmierung_euklidischer_algorithmus_fakultaet_und_rekursio",
+          "fileName": "video_07_rekursive_programmierung_euklidischer_algorithmus_fakultaet_und_rekursio.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe-3-00-induktion/video_07_rekursive_programmierung_euklidischer_algorithmus_fakultaet_und_rekursio.mp4",
           "storage": "url"
         }
       ]
