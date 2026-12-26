@@ -1,542 +1,668 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#121212" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
+  <meta name="theme-color" content="#0e0f12" />
+  <meta name="description" content="End-to-end encrypted, offline-first Study Notes, HTML Lesson Viewer & Video Series Cloud Workspace." />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Study Notes" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%23ff5733'/%3E%3Ctext x='96' y='122' font-family='monospace' font-size='64' font-weight='bold' fill='white' text-anchor='middle'%3E%26lt;/%26gt;%3C/text%3E%3C/svg%3E" />
-  <link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 192 192'%3E%3Crect width='192' height='192' rx='42' fill='%23ff5733'/%3E%3Ctext x='96' y='122' font-family='monospace' font-size='64' font-weight='bold' fill='white' text-anchor='middle'%3E%26lt;/%26gt;%3C/text%3E%3C/svg%3E" />
-  <title>Study Notes</title>
-  <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/lucide@latest"></script>
-  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-  <link rel="stylesheet" href="style.css?v=26" />
+  <link rel="icon" type="image/png" href="icon-192.png" />
+  <link rel="apple-touch-icon" href="icon-192.png" />
+  <title>Study Notes — Cloud Workspace</title>
+  <link rel="stylesheet" href="css/tokens.css?v=27" />
+  <link rel="stylesheet" href="css/app.css?v=27" />
 </head>
-<body class="bg-[#121212] text-gray-100 h-screen w-screen overflow-hidden flex select-none">
+<body>
 
   <!-- Mobile Sidebar Backdrop -->
-  <div id="sidebarBackdrop" class="fixed inset-0 bg-black/60 z-30 hidden md:hidden backdrop-blur-xs"></div>
+  <div id="sidebarBackdrop" class="sidebar-backdrop hidden" aria-hidden="true"></div>
 
-  <!-- Left Sidebar: Study Notes Style + Recursive Folder Tree -->
-  <aside id="sidebar" class="fixed md:static inset-y-0 left-0 z-40 w-72 bg-[#1a1a1a] border-r border-white/5 flex flex-col transition-transform duration-200 -translate-x-full md:translate-x-0">
-    <!-- App Brand Header -->
-    <div class="px-5 pt-5 pb-4 flex items-center justify-between border-b border-white/5">
-      <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-[#ff6b4a] to-[#ff3b30] flex items-center justify-center shadow-lg shadow-[#ff6b4a]/20">
-          <i data-lucide="notebook-tabs" class="w-5 h-5 text-white"></i>
-        </div>
+  <!-- Left Navigation Sidebar -->
+  <aside id="sidebar" class="sidebar" aria-label="Workspace Navigation">
+    <div class="sidebar__brand">
+      <div class="brand-identity">
+        <div class="brand-logo" data-icon="notebook-tabs" data-icon-class="icon icon--md"></div>
         <div>
-          <h1 class="font-bold text-base tracking-tight text-white leading-none">Study Notes</h1>
-          <span class="text-[11px] text-gray-400">HTML Cloud Workspace</span>
+          <h1 class="brand-title">Study Notes</h1>
+          <span class="brand-subtitle">Cloud Study Workspace</span>
         </div>
       </div>
-      <button id="closeSidebarBtn" class="md:hidden p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10">
-        <i data-lucide="x" class="w-5 h-5"></i>
+      <button id="closeSidebarBtn" type="button" class="icon-btn-close mobile-only" aria-label="Close sidebar">
+        <span data-icon="x" data-icon-class="icon"></span>
       </button>
     </div>
 
-    <!-- Quick Root & Trash Navigation -->
-    <div class="px-3 pt-3 pb-2 space-y-1">
-      <div id="navAllRoot" class="tree-row active">
-        <i data-lucide="layout-grid" class="w-4 h-4 text-[#ff6b4a]"></i>
-        <span class="flex-1 truncate">All Notes & Folders</span>
-        <span id="totalItemsBadge" class="text-xs text-gray-400 bg-white/5 px-2 py-0.5 rounded-full">0</span>
+    <div class="sidebar__nav-group">
+      <div id="navAllRoot" class="tree-row active" role="button" tabindex="0">
+        <span class="nav-icon--accent" data-icon="layout-grid" data-icon-class="icon icon--sm"></span>
+        <span class="tree-label">All Notes &amp; Folders</span>
+        <span id="totalItemsBadge" class="nav-badge">0</span>
       </div>
-      <div id="navTrash" class="tree-row">
-        <i data-lucide="trash-2" class="w-4 h-4 text-rose-400"></i>
-        <span class="flex-1 truncate">Trash (7-Day)</span>
-        <span id="trashItemsBadge" class="text-xs text-gray-400 bg-white/5 px-2 py-0.5 rounded-full">0</span>
+      <div id="navTrash" class="tree-row" role="button" tabindex="0">
+        <span class="nav-icon--rose" data-icon="trash-2" data-icon-class="icon icon--sm"></span>
+        <span class="tree-label">Trash (7-Day)</span>
+        <span id="trashItemsBadge" class="nav-badge">0</span>
       </div>
     </div>
 
-    <!-- Folder Tree Section Header -->
-    <div class="px-5 pt-3 pb-1.5 flex items-center justify-between text-xs font-semibold uppercase tracking-wider text-gray-400">
+    <div class="sidebar__section-head">
       <span>Folders</span>
-      <span class="font-normal text-[11px] text-gray-400">Folder Tree</span>
+      <span>Tree</span>
     </div>
 
-    <!-- Recursive Collapsible Folder Tree Container -->
-    <div id="folderTree" class="flex-1 overflow-y-auto px-3 py-1 space-y-0.5"></div>
+    <div id="folderTree" class="sidebar__tree" role="tree" aria-label="Folder Tree"></div>
 
-    <!-- Cloud Sync Status Footer -->
-    <div class="p-3 border-t border-white/5 bg-black/20">
-      <button id="cloudConfigBtn" class="w-full flex items-center justify-between px-3 py-2.5 rounded-xl bg-white/[0.04] hover:bg-white/[0.08] border border-white/5 transition">
-        <div class="flex items-center gap-2.5 min-w-0">
-          <span id="syncDot" class="w-2.5 h-2.5 rounded-full bg-emerald-400 shrink-0"></span>
-          <div class="text-left truncate">
-            <div id="syncStatusText" class="text-xs font-medium text-gray-200 truncate">Cloud Synced</div>
-            <div id="syncKeyLabel" class="text-[10px] text-gray-400 truncate">Cloud Workspace</div>
+    <div class="sidebar__footer">
+      <button id="cloudConfigBtn" type="button" class="sync-footer-btn" aria-label="Open Cloud Sync and Security Settings">
+        <div class="sync-footer-left">
+          <span id="syncDot" class="status-dot"></span>
+          <div class="sync-footer-meta">
+            <div id="syncStatusText" class="sync-footer-title">Initializing...</div>
+            <div id="syncKeyLabel" class="sync-footer-key">Cloud Workspace</div>
           </div>
         </div>
-        <i data-lucide="cloud-cog" class="w-4 h-4 text-gray-400 shrink-0"></i>
+        <span id="syncSecurityBadge" class="security-pill security-pill--standard">
+          <span data-icon="cloud" data-icon-class="icon icon--xs"></span>
+          <span>Sync</span>
+        </span>
       </button>
     </div>
   </aside>
 
-  <!-- Main Workspace Area (#121212) -->
-  <main class="flex-1 flex flex-col h-full bg-[#121212] overflow-hidden relative">
-    <!-- Top Header & Breadcrumb Bar -->
-    <header class="px-4 md:px-8 py-4 border-b border-white/5 flex flex-wrap items-center justify-between gap-3 bg-[#121212]/90 backdrop-blur-md z-10">
-      <div class="flex items-center gap-2 min-w-0 flex-1">
-        <button id="openSidebarBtn" class="md:hidden p-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-200">
-          <i data-lucide="menu" class="w-5 h-5"></i>
+  <!-- Main Workspace Area -->
+  <main id="workspaceMain" class="workspace">
+    <!-- External .html Drop Overlay -->
+    <div id="htmlDropOverlay" class="drop-overlay hidden" aria-hidden="true">
+      <div class="preview-orb preview-orb--amber" data-icon="upload" data-icon-class="icon icon--lg"></div>
+      <strong>Drop .html files to import into this folder</strong>
+      <span class="field-hint">Titles are auto-extracted from &lt;title&gt; or &lt;h1&gt;</span>
+    </div>
+
+    <!-- Top Header & Breadcrumbs -->
+    <header class="topbar">
+      <div class="topbar__left">
+        <button id="openSidebarBtn" type="button" class="tool-btn tool-btn--icon mobile-only" aria-label="Open sidebar">
+          <span data-icon="menu" data-icon-class="icon"></span>
         </button>
-        <!-- Breadcrumb Navigation -->
-        <nav id="breadcrumbBar" class="flex items-center gap-1.5 overflow-x-auto py-1 text-sm font-medium text-gray-300 no-scrollbar"></nav>
+        <nav id="breadcrumbBar" class="breadcrumbs" aria-label="Breadcrumb"></nav>
       </div>
 
-      <!-- Search, Select Mode & Sync Actions -->
-      <div class="flex items-center gap-2">
-        <div class="relative">
-          <i data-lucide="search" class="w-4 h-4 text-gray-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"></i>
+      <div class="topbar__right">
+        <div class="search-box">
+          <span class="search-box__icon" data-icon="search" data-icon-class="icon icon--sm"></span>
           <input
             id="searchInput"
             type="text"
-            placeholder="Search folders & HTML..."
-            class="w-40 sm:w-56 pl-9 pr-3 py-2 rounded-xl bg-[#1e1e1e] border border-white/10 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-[#ff6b4a]"
+            autocomplete="off"
+            placeholder="Search notes, folders, videos... (/)"
+            aria-label="Search workspace"
+            class="search-box__input"
           />
+          <button id="clearSearchBtn" type="button" class="search-box__clear hidden" aria-label="Clear search">
+            <span data-icon="x" data-icon-class="icon icon--xs"></span>
+          </button>
         </div>
-        <button id="selectModeBtn" type="button" title="Multi-Select Mode" class="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#1e1e1e] hover:bg-white/10 border border-white/10 text-xs font-medium text-gray-300 hover:text-white transition">
-          <i data-lucide="check-square" class="w-4 h-4 text-[#ff6b4a]"></i>
-          <span class="hidden sm:inline">Select</span>
+
+        <div class="view-toggle" role="group" aria-label="View layout">
+          <button id="viewGridBtn" type="button" class="view-toggle__btn is-active" title="Grid View" aria-label="Grid View" aria-pressed="true">
+            <span data-icon="layout-grid" data-icon-class="icon icon--sm"></span>
+          </button>
+          <button id="viewListBtn" type="button" class="view-toggle__btn" title="List View" aria-label="List View" aria-pressed="false">
+            <span data-icon="list" data-icon-class="icon icon--sm"></span>
+          </button>
+        </div>
+
+        <button id="selectModeBtn" type="button" title="Multi-Select Mode" aria-pressed="false" class="tool-btn">
+          <span class="nav-icon--accent" data-icon="check-square" data-icon-class="icon icon--sm"></span>
+          <span class="hide-sm">Select</span>
         </button>
-        <button id="manualSyncBtn" title="Sync Now" class="p-2 rounded-xl bg-[#1e1e1e] hover:bg-white/10 border border-white/10 text-gray-300 hover:text-white transition">
-          <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+
+        <button id="manualSyncBtn" type="button" title="Sync Now" aria-label="Sync Now" class="tool-btn tool-btn--icon">
+          <span data-icon="refresh-cw" data-icon-class="icon icon--sm"></span>
         </button>
       </div>
     </header>
 
     <!-- Multi-Select Bulk Action Bar -->
-    <div id="bulkActionBar" class="hidden px-4 md:px-8 py-2.5 bg-[#1b1b1b] border-b border-white/10 items-center justify-between gap-2 flex-wrap z-10">
-      <div class="flex items-center gap-2.5">
-        <span id="selectedCountBadge" class="px-2.5 py-1 rounded-lg bg-[#ff6b4a]/20 border border-[#ff6b4a]/40 text-xs font-semibold text-[#ff6b4a]">0 selected</span>
-        <button id="selectAllBtn" type="button" class="px-2.5 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-xs font-medium text-gray-200 transition">Select All</button>
+    <div id="bulkActionBar" class="bulk-bar hidden">
+      <div class="bulk-bar__group">
+        <span id="selectedCountBadge" class="bulk-badge">0 selected</span>
+        <button id="selectAllBtn" type="button" class="btn btn--ghost btn--xs">Select All</button>
       </div>
-      <div class="flex items-center gap-2">
-        <button id="bulkMoveBtn" type="button" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/30 text-xs font-semibold text-sky-300 transition">
-          <i data-lucide="folder-input" class="w-3.5 h-3.5"></i>
+      <div class="bulk-bar__group">
+        <button id="bulkMoveBtn" type="button" class="btn btn--sky-soft btn--xs">
+          <span data-icon="folder-input" data-icon-class="icon icon--xs"></span>
           <span>Move Selected</span>
         </button>
-        <button id="bulkDeleteBtn" type="button" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-400/30 text-xs font-semibold text-rose-300 transition">
-          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+        <button id="bulkDeleteBtn" type="button" class="btn btn--danger-soft btn--xs">
+          <span data-icon="trash-2" data-icon-class="icon icon--xs"></span>
           <span>Delete Selected</span>
         </button>
-        <button id="cancelSelectBtn" type="button" class="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-medium text-gray-300 transition">Cancel</button>
+        <button id="cancelSelectBtn" type="button" class="btn btn--ghost btn--xs">Cancel</button>
       </div>
     </div>
 
-    <!-- Grid Content Area -->
-    <section class="flex-1 overflow-y-auto px-4 md:px-8 py-6 pb-28">
-      <!-- Empty State -->
-      <div id="emptyState" class="hidden h-full min-h-[340px] flex flex-col items-center justify-center text-center max-w-md mx-auto">
-        <div class="w-20 h-20 rounded-3xl bg-white/[0.04] border border-white/10 flex items-center justify-center mb-4 text-gray-500">
-          <i data-lucide="folder-open" class="w-10 h-10"></i>
-        </div>
-        <h2 class="text-lg font-semibold text-gray-200 mb-1">This folder is empty</h2>
-        <p class="text-sm text-gray-400 mb-6">Tap the <span class="text-[#ff6b4a] font-bold">+</span> button at the bottom right to create a custom study folder or paste an HTML file.</p>
+    <!-- Type Filter Chips -->
+    <div id="filterChipBar" class="filter-strip" role="group" aria-label="Filter items by type">
+      <button type="button" class="filter-chip is-active" data-type-filter="all" aria-pressed="true">All</button>
+      <button type="button" class="filter-chip" data-type-filter="folder" aria-pressed="false">Folders</button>
+      <button type="button" class="filter-chip" data-type-filter="file" aria-pressed="false">HTML Notes</button>
+      <button type="button" class="filter-chip" data-type-filter="playlist" aria-pressed="false">Video Series</button>
+      <button type="button" class="filter-chip" data-type-filter="link" aria-pressed="false">Links</button>
+    </div>
+
+    <!-- Workspace Grid / List Area -->
+    <section class="workspace__body">
+      <div id="emptyState" class="empty-state hidden">
+        <div class="empty-state__orb" data-icon="folder-open" data-icon-class="icon icon--xl"></div>
+        <h2 id="emptyStateTitle">This folder is empty</h2>
+        <p id="emptyStateDesc">Tap the <span class="text-accent">+</span> button or drop an <code class="inline-code">.html</code> file here to get started.</p>
       </div>
 
-      <!-- Unified Responsive Study Notes Grid -->
-      <div id="itemsGrid" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-4 md:gap-5"></div>
+      <div id="itemsGrid" class="items-grid"></div>
     </section>
 
-    <!-- Floating Action Button (+) & Action Menu -->
-    <div class="fixed bottom-6 right-6 z-30 flex flex-col items-end gap-3">
-      <!-- FAB Speed-Dial Options -->
-      <div id="fabMenu" class="hidden flex-col items-end gap-2.5 fab-menu-enter">
-        <button id="fabNewPlaylistBtn" class="flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#252525] hover:bg-[#2f2f2f] text-white border border-white/15 shadow-2xl transition">
-          <span class="text-sm font-semibold">Video Series</span>
-          <div class="w-9 h-9 rounded-xl bg-purple-500/20 text-purple-400 flex items-center justify-center">
-            <i data-lucide="play-circle" class="w-5 h-5"></i>
-          </div>
+    <!-- Floating Action Button (+) -->
+    <div class="fab-wrap">
+      <div id="fabMenu" class="fab-menu hidden" role="menu">
+        <button id="fabNewPlaylistBtn" type="button" role="menuitem" class="fab-option">
+          <span>Video Series</span>
+          <span class="fab-option__icon fab-option__icon--purple" data-icon="play-circle" data-icon-class="icon"></span>
         </button>
-        <button id="fabNewLinkBtn" class="flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#252525] hover:bg-[#2f2f2f] text-white border border-white/15 shadow-2xl transition">
-          <span class="text-sm font-semibold">Add Link</span>
-          <div class="w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
-            <i data-lucide="external-link" class="w-5 h-5"></i>
-          </div>
+        <button id="fabNewLinkBtn" type="button" role="menuitem" class="fab-option">
+          <span>Add Link</span>
+          <span class="fab-option__icon fab-option__icon--emerald" data-icon="external-link" data-icon-class="icon"></span>
         </button>
-        <button id="fabNewFileBtn" class="flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#252525] hover:bg-[#2f2f2f] text-white border border-white/15 shadow-2xl transition">
-          <span class="text-sm font-semibold">New HTML File</span>
-          <div class="w-9 h-9 rounded-xl bg-sky-500/20 text-sky-400 flex items-center justify-center">
-            <i data-lucide="file-code-2" class="w-5 h-5"></i>
-          </div>
+        <button id="fabNewFileBtn" type="button" role="menuitem" class="fab-option">
+          <span>New HTML Note</span>
+          <span class="fab-option__icon fab-option__icon--sky" data-icon="file-code-2" data-icon-class="icon"></span>
         </button>
-        <button id="fabNewFolderBtn" class="flex items-center gap-3 px-4 py-3 rounded-2xl bg-[#252525] hover:bg-[#2f2f2f] text-white border border-white/15 shadow-2xl transition">
-          <span class="text-sm font-semibold">New Folder</span>
-          <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 flex items-center justify-center">
-            <i data-lucide="folder-plus" class="w-5 h-5"></i>
-          </div>
+        <button id="fabNewFolderBtn" type="button" role="menuitem" class="fab-option">
+          <span>New Folder</span>
+          <span class="fab-option__icon fab-option__icon--amber" data-icon="folder-plus" data-icon-class="icon"></span>
         </button>
       </div>
 
-      <!-- Main (+) Button -->
-      <button
-        id="fabMainBtn"
-        aria-label="Create New Item"
-        class="w-14 h-14 rounded-full bg-gradient-to-tr from-[#ff5733] to-[#ff7b54] hover:brightness-110 active:scale-95 text-white shadow-2xl shadow-[#ff5733]/40 flex items-center justify-center transition-transform duration-200"
-      >
-        <i id="fabIcon" data-lucide="plus" class="w-7 h-7 transition-transform duration-200"></i>
+      <button id="fabMainBtn" type="button" class="fab-main" aria-label="Create New Item" aria-expanded="false">
+        <span data-icon="plus" data-icon-class="icon icon--lg"></span>
       </button>
     </div>
   </main>
 
-  <!-- MODAL 1: Create / Edit Folder (10 Vibrant Colors + 12 Academic Symbols) -->
-  <div id="folderModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs hidden items-center justify-center p-4">
-    <div class="bg-[#1e1e1e] border border-white/10 rounded-3xl w-full max-w-md p-6 shadow-2xl">
-      <div class="flex items-center justify-between mb-5">
-        <h3 id="folderModalTitle" class="text-lg font-bold text-white">New Study Folder</h3>
-        <button id="closeFolderModalBtn" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10">
-          <i data-lucide="x" class="w-5 h-5"></i>
+  <!-- MODAL 1: Create / Edit Folder -->
+  <div id="folderModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="folderModalTitle" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="folderModalTitle" class="modal-title">New Study Folder</h3>
+        <button id="closeFolderModalBtn" type="button" class="icon-btn-close" aria-label="Close modal">
+          <span data-icon="x" data-icon-class="icon"></span>
         </button>
       </div>
 
-      <form id="folderForm" class="space-y-5">
-        <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2">Folder Name</label>
-          <input
-            id="folderNameInput"
-            type="text"
-            required
-            placeholder="e.g., Linear Algebra, Web Dev, Databases..."
-            class="w-full px-4 py-3 rounded-xl bg-[#141414] border border-white/10 text-white placeholder-gray-500 focus:outline-none focus:border-[#ff6b4a]"
-          />
+      <form id="folderForm" class="form-stack">
+        <div class="folder-preview-strip">
+          <div id="folderLivePreview" class="folder-mini-preview">
+            <span id="folderLiveWatermark" class="folder-mini-preview__mark" aria-hidden="true"></span>
+            <span id="folderLiveTitle" class="folder-mini-preview__title">New Study Folder</span>
+          </div>
         </div>
 
-        <!-- 10 Vibrant Colors -->
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2.5">Folder Color (10 Presets)</label>
-          <div id="colorPickerGrid" class="grid grid-cols-5 gap-3 place-items-center py-1"></div>
+          <label for="folderNameInput" class="field-label">Folder Name</label>
+          <input id="folderNameInput" type="text" required maxlength="160" placeholder="e.g., Linear Algebra, Databases, Algorithms..." class="text-input" />
         </div>
 
-        <!-- Optional Academic Symbols / Icons -->
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-2.5">Watermark Symbol (Optional)</label>
-          <div id="iconPickerGrid" class="grid grid-cols-8 gap-1.5 max-h-48 overflow-y-auto pr-1"></div>
+          <span class="field-label">Folder Color</span>
+          <div id="colorPickerGrid" class="color-picker-grid"></div>
         </div>
 
-        <div class="flex items-center justify-end gap-2.5 pt-2">
-          <button type="button" id="cancelFolderBtn" class="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-sm font-medium text-gray-300">Cancel</button>
-          <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#ff6b4a] hover:bg-[#ff5733] text-sm font-semibold text-white shadow-lg shadow-[#ff6b4a]/25">Save Folder</button>
+        <div>
+          <span class="field-label">Watermark Symbol (Optional)</span>
+          <div id="iconPickerGrid" class="icon-picker-grid"></div>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" id="cancelFolderBtn" class="btn btn--ghost">Cancel</button>
+          <button type="submit" class="btn btn--primary">Save Folder</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- MODAL 2: Single-Entity HTML File Creation & Auto-Naming -->
-  <div id="fileModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs hidden items-center justify-center p-4">
-    <div class="bg-[#1e1e1e] border border-white/10 rounded-3xl w-full max-w-2xl p-6 shadow-2xl flex flex-col max-h-[90vh]">
-      <div class="flex items-center justify-between mb-4">
+  <!-- MODAL 2: Create / Edit HTML Note -->
+  <div id="fileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="fileModalTitle" aria-hidden="true">
+    <div class="modal-card modal-card--wide">
+      <div class="modal-header">
         <div>
-          <h3 id="fileModalTitle" class="text-lg font-bold text-white">New HTML Study File</h3>
-          <p class="text-xs text-gray-400">Paste your HTML code below. Title is auto-extracted from <code class="text-amber-300">&lt;title&gt;</code> or <code class="text-amber-300">&lt;h1&gt;</code>.</p>
+          <h3 id="fileModalTitle" class="modal-title">New HTML Study Note</h3>
+          <p class="modal-subtitle">Paste HTML or import an <code class="inline-code">.html</code> file. Title auto-extracts from <code class="inline-code">&lt;title&gt;</code> or <code class="inline-code">&lt;h1&gt;</code>.</p>
         </div>
-        <button id="closeFileModalBtn" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10">
-          <i data-lucide="x" class="w-5 h-5"></i>
+        <button id="closeFileModalBtn" type="button" class="icon-btn-close" aria-label="Close modal">
+          <span data-icon="x" data-icon-class="icon"></span>
         </button>
       </div>
 
-      <form id="fileForm" class="flex-1 flex flex-col gap-4 overflow-hidden">
-        <!-- Auto-detected title preview + optional override -->
-        <div class="flex flex-col sm:flex-row sm:items-center gap-2 bg-[#141414] px-3.5 py-2.5 rounded-xl border border-white/10">
-          <div class="flex items-center gap-2 text-xs text-gray-400 shrink-0">
-            <i data-lucide="sparkles" class="w-4 h-4 text-amber-400"></i>
+      <form id="fileForm" class="form-stack">
+        <div class="file-meta-bar">
+          <div class="auto-title-pill">
+            <span class="text-accent" data-icon="sparkles" data-icon-class="icon icon--sm"></span>
             <span>Auto-Title:</span>
-            <span id="detectedTitleBadge" class="font-semibold text-amber-300 truncate max-w-[180px]">Untitled HTML Note</span>
+            <strong id="detectedTitleBadge">Untitled HTML Note</strong>
           </div>
-          <input
-            id="fileTitleOverrideInput"
-            type="text"
-            placeholder="Optional title override..."
-            class="flex-1 bg-transparent text-sm text-white placeholder-gray-500 focus:outline-none sm:border-l sm:border-white/10 sm:pl-3"
-          />
+          <input id="fileTitleOverrideInput" type="text" maxlength="200" placeholder="Optional title override..." class="override-input" />
         </div>
 
-        <!-- Code Textarea -->
+        <div class="editor-toolbar">
+          <div class="seg-tabs" role="tablist">
+            <button id="fileTabCodeBtn" type="button" role="tab" class="seg-tab is-active">
+              <span data-icon="code-2" data-icon-class="icon icon--xs"></span>
+              <span>HTML Code</span>
+            </button>
+            <button id="fileTabPreviewBtn" type="button" role="tab" class="seg-tab">
+              <span data-icon="eye" data-icon-class="icon icon--xs"></span>
+              <span>Safe Preview</span>
+            </button>
+          </div>
+          <div>
+            <input type="file" id="importHtmlFileInput" accept=".html,.htm,text/html" class="hidden" />
+            <button id="importHtmlFileBtn" type="button" class="btn btn--ghost btn--xs">
+              <span data-icon="upload" data-icon-class="icon icon--xs"></span>
+              <span>Import .html</span>
+            </button>
+          </div>
+        </div>
+
         <textarea
           id="htmlCodeInput"
-          required
-          placeholder="<!DOCTYPE html>\n<html>\n<head><title>Chapter 1: Matrices</title></head>\n<body>\n  <h1>Matrix Operations</h1>\n</body>\n</html>"
-          class="flex-1 min-h-[280px] w-full p-4 rounded-2xl bg-[#121212] border border-white/10 font-mono text-xs sm:text-sm text-emerald-300 placeholder-gray-600 focus:outline-none focus:border-[#ff6b4a] resize-none"
+          placeholder="<!DOCTYPE html>&#10;<html>&#10;<head><title>Chapter 1: Linear Algebra</title></head>&#10;<body>&#10;  <h1>Matrices &amp; Eigenvalues</h1>&#10;</body>&#10;</html>"
+          class="code-textarea"
         ></textarea>
 
-        <div class="flex items-center justify-end gap-2.5">
-          <button type="button" id="cancelFileBtn" class="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-sm font-medium text-gray-300">Cancel</button>
-          <button type="submit" class="px-5 py-2.5 rounded-xl bg-[#ff6b4a] hover:bg-[#ff5733] text-sm font-semibold text-white shadow-lg shadow-[#ff6b4a]/25">Save HTML File</button>
+        <iframe
+          id="fileLivePreviewIframe"
+          class="file-preview-iframe hidden"
+          sandbox=""
+          referrerpolicy="no-referrer"
+          title="HTML Note Preview"
+        ></iframe>
+
+        <div class="modal-footer">
+          <button type="button" id="cancelFileBtn" class="btn btn--ghost">Cancel</button>
+          <button type="submit" class="btn btn--primary">Save HTML Note</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- MODAL 3: Cloud Sync Configuration (Cross-Device Sync Key & Optional Firebase URL) -->
-  <div id="cloudModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs hidden items-center justify-center p-4">
-    <div class="bg-[#1e1e1e] border border-white/10 rounded-3xl w-full max-w-md p-6 shadow-2xl">
-      <div class="flex items-center justify-between mb-4">
-        <div class="flex items-center gap-2.5">
-          <i data-lucide="cloud" class="w-5 h-5 text-[#ff6b4a]"></i>
-          <h3 class="text-lg font-bold text-white">Cloud Sync Settings</h3>
+  <!-- MODAL 3: Add / Edit Study Link (Replaces blocking window.prompt) -->
+  <div id="linkModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="linkModalTitle" aria-hidden="true">
+    <div class="modal-card modal-card--sm">
+      <div class="modal-header">
+        <div class="modal-header__title-wrap">
+          <span class="tree-leaf-icon--emerald" data-icon="globe" data-icon-class="icon"></span>
+          <h3 id="linkModalTitle" class="modal-title">Add Study Link</h3>
         </div>
-        <button id="closeCloudModalBtn" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10">
-          <i data-lucide="x" class="w-5 h-5"></i>
+        <button id="closeLinkModalBtn" type="button" class="icon-btn-close" aria-label="Close modal">
+          <span data-icon="x" data-icon-class="icon"></span>
         </button>
       </div>
 
-      <form id="cloudForm" class="space-y-4">
+      <form id="linkForm" class="form-stack">
         <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1.5">Cloud Sync Room Key</label>
-          <input
-            id="syncKeyInput"
-            type="text"
-            required
-            placeholder="e.g., itslatef-study-hub"
-            class="w-full px-3.5 py-2.5 rounded-xl bg-[#141414] border border-white/10 text-sm text-white focus:outline-none focus:border-[#ff6b4a]"
-          />
-          <p class="text-[11px] text-gray-400 mt-1">Devices with the same URL or Sync Key automatically sync folders & HTML files in real time.</p>
+          <label for="linkUrlInput" class="field-label">Target URL</label>
+          <input id="linkUrlInput" type="text" required placeholder="https://example.com/lecture-notes" class="text-input" />
+          <p class="field-hint">Only secure <code class="inline-code">https://</code> and <code class="inline-code">http://</code> links are permitted.</p>
+        </div>
+        <div>
+          <label for="linkTitleInput" class="field-label">Display Title (Optional)</label>
+          <input id="linkTitleInput" type="text" maxlength="200" placeholder="Leave blank to derive from domain" class="text-input" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="cancelLinkBtn" class="btn btn--ghost">Cancel</button>
+          <button type="submit" class="btn btn--primary">Save Link</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 4: Cloud Sync, E2EE Security & Workspace Backup -->
+  <div id="cloudModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cloudModalTitle" aria-hidden="true">
+    <div class="modal-card modal-card--cloud">
+      <div class="modal-header">
+        <div class="modal-header__title-wrap">
+          <span class="nav-icon--accent" data-icon="cloud-cog" data-icon-class="icon"></span>
+          <h3 id="cloudModalTitle" class="modal-title">Cloud Sync, Security &amp; Backup</h3>
+        </div>
+        <button id="closeCloudModalBtn" type="button" class="icon-btn-close" aria-label="Close modal">
+          <span data-icon="x" data-icon-class="icon"></span>
+        </button>
+      </div>
+
+      <form id="cloudForm" class="form-stack">
+        <div>
+          <label for="syncKeyInput" class="field-label">Cloud Sync Room Key</label>
+          <div class="input-row">
+            <input id="syncKeyInput" type="text" required placeholder="Private room key" class="text-input" />
+            <button type="button" id="generateSyncKeyBtn" class="btn btn--ghost btn--sm" title="Generate random 128-bit key">
+              <span data-icon="key-round" data-icon-class="icon icon--xs"></span>
+              <span>New Key</span>
+            </button>
+          </div>
+          <p class="field-hint">Switching rooms safely preserves your current workspace and loads the new room without overwriting it.</p>
         </div>
 
-        <div>
-          <label class="block text-xs font-semibold uppercase tracking-wider text-gray-400 mb-1.5">Optional Firebase Realtime DB URL</label>
-          <input
-            id="firebaseUrlInput"
-            type="url"
-            placeholder="https://your-project-default-rtdb.firebaseio.com"
-            class="w-full px-3.5 py-2.5 rounded-xl bg-[#141414] border border-white/10 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-[#ff6b4a]"
-          />
-          <p class="text-[11px] text-gray-400 mt-1">Leave blank to use the built-in Zero-Config Cloud KV + Real-time SSE Sync.</p>
-        </div>
-
-        <div class="pt-2 border-t border-white/10 space-y-3">
-          <div class="text-xs font-semibold uppercase tracking-wider text-purple-300">Google Drive Video Storage (Isolated Folder)</div>
-          <div>
-            <label class="block text-[11px] font-medium text-gray-400 mb-1">Apps Script Web App URL</label>
-            <input
-              id="gdriveUrlInput"
-              type="url"
-              placeholder="https://script.google.com/macros/s/.../exec"
-              class="w-full px-3.5 py-2 rounded-xl bg-[#141414] border border-white/10 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-purple-400"
-            />
+        <!-- Zero-Knowledge End-to-End Encryption -->
+        <div class="settings-section">
+          <div class="settings-section__title settings-section__title--emerald">
+            <span data-icon="shield-check" data-icon-class="icon icon--sm"></span>
+            <span>End-to-End Encryption (AES-256-GCM)</span>
           </div>
           <div>
-            <label class="block text-[11px] font-medium text-gray-400 mb-1">Upload Secret Key</label>
-            <input
-              id="gdriveSecretInput"
-              type="password"
-              placeholder="Same secret set in your Apps Script"
-              class="w-full px-3.5 py-2 rounded-xl bg-[#141414] border border-white/10 text-sm text-white placeholder-gray-600 focus:outline-none focus:border-purple-400"
-            />
-            <p class="text-[11px] text-gray-400 mt-1">Uploads videos only to your dedicated Drive folder so all devices can play them with zero login.</p>
+            <label for="e2eePassphraseInput" class="field-label">Encryption Passphrase (Optional)</label>
+            <input id="e2eePassphraseInput" type="password" autocomplete="new-password" placeholder="Leave blank for standard sync, or enter passphrase..." class="text-input" />
+            <div class="strength-row">
+              <div id="e2eeStrengthMeter" class="strength-bar strength-bar--none"></div>
+              <span id="e2eeStrengthLabel" class="strength-label">Disabled (Standard Sync)</span>
+            </div>
+          </div>
+          <label class="checkbox-row">
+            <input id="e2eeRememberCheck" type="checkbox" />
+            <span>Remember passphrase on this device (uncheck for session-only memory)</span>
+          </label>
+          <p class="field-hint">When set, notes are encrypted locally with PBKDF2-SHA256 + AES-256-GCM before leaving your browser.</p>
+        </div>
+
+        <!-- Optional Firebase Realtime DB -->
+        <div class="settings-section">
+          <div class="settings-section__title settings-section__title--sky">
+            <span data-icon="database" data-icon-class="icon icon--sm"></span>
+            <span>Custom Sync Backend (Optional)</span>
+          </div>
+          <div>
+            <label for="firebaseUrlInput" class="field-label">Firebase Realtime DB URL</label>
+            <input id="firebaseUrlInput" type="url" placeholder="https://your-project-default-rtdb.firebaseio.com" class="text-input" />
           </div>
         </div>
 
-        <div class="flex items-center justify-between pt-2">
-          <button type="button" id="copyShareUrlBtn" class="flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-medium text-amber-300">
-            <i data-lucide="link" class="w-3.5 h-3.5"></i>
+        <!-- Isolated Google Drive Video Bridge -->
+        <div class="settings-section">
+          <div class="settings-section__title settings-section__title--purple">
+            <span data-icon="film" data-icon-class="icon icon--sm"></span>
+            <span>Google Drive Video Bridge (Optional)</span>
+          </div>
+          <div class="grid-2">
+            <div>
+              <label for="gdriveUrlInput" class="field-label">Apps Script URL</label>
+              <input id="gdriveUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="text-input" />
+            </div>
+            <div>
+              <label for="gdriveSecretInput" class="field-label">Upload Secret</label>
+              <input id="gdriveSecretInput" type="password" autocomplete="off" placeholder="Apps Script secret" class="text-input" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Full Workspace Backup & Storage Diagnostics -->
+        <div class="settings-section">
+          <div class="settings-section__title">
+            <span data-icon="download" data-icon-class="icon icon--sm"></span>
+            <span>Workspace Backup &amp; Storage</span>
+          </div>
+          <div id="storageDiagnostics" class="storage-diag">Checking local storage...</div>
+          <div class="grid-2">
+            <button type="button" id="exportBackupBtn" class="btn btn--ghost btn--sm">
+              <span data-icon="download" data-icon-class="icon icon--xs"></span>
+              <span>Export JSON Backup</span>
+            </button>
+            <button type="button" id="importBackupBtn" class="btn btn--ghost btn--sm">
+              <span data-icon="upload" data-icon-class="icon icon--xs"></span>
+              <span>Import JSON Backup</span>
+            </button>
+            <input type="file" id="importBackupInput" accept="application/json,.json" class="hidden" />
+          </div>
+        </div>
+
+        <div class="modal-footer modal-footer--split">
+          <button type="button" id="copyShareUrlBtn" class="btn btn--ghost btn--sm">
+            <span data-icon="copy" data-icon-class="icon icon--xs"></span>
             <span>Copy Sync URL</span>
           </button>
-          <div class="flex items-center gap-2">
-            <button type="button" id="cancelCloudBtn" class="px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-sm font-medium text-gray-300">Close</button>
-            <button type="submit" class="px-4 py-2.5 rounded-xl bg-[#ff6b4a] hover:bg-[#ff5733] text-sm font-semibold text-white">Save & Sync</button>
+          <div class="bulk-bar__group">
+            <button type="button" id="cancelCloudBtn" class="btn btn--ghost">Close</button>
+            <button type="submit" class="btn btn--primary">Save &amp; Sync</button>
           </div>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- MODAL 4: Move Item(s) Destination Folder Picker -->
-  <div id="moveModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs hidden items-center justify-center p-4">
-    <div class="bg-[#1e1e1e] border border-white/10 rounded-3xl w-full max-w-md p-6 shadow-2xl flex flex-col max-h-[82vh]">
-      <div class="flex items-center justify-between mb-3">
-        <div class="flex items-center gap-2.5">
-          <i data-lucide="folder-input" class="w-5 h-5 text-[#ff6b4a]"></i>
-          <h3 id="moveModalTitle" class="text-lg font-bold text-white">Move to Folder</h3>
+  <!-- MODAL 5: E2EE Unlock Modal -->
+  <div id="unlockModal" class="modal-backdrop modal-backdrop--top hidden" role="dialog" aria-modal="true" aria-labelledby="unlockModalTitle" aria-hidden="true">
+    <div class="modal-card modal-card--sm">
+      <div class="modal-header">
+        <div class="modal-header__title-wrap">
+          <span class="tree-leaf-icon--emerald" data-icon="lock" data-icon-class="icon"></span>
+          <h3 id="unlockModalTitle" class="modal-title">Unlock Encrypted Workspace</h3>
         </div>
-        <button id="closeMoveModalBtn" type="button" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10">
-          <i data-lucide="x" class="w-5 h-5"></i>
+        <button id="closeUnlockModalBtn" type="button" class="icon-btn-close" aria-label="Close modal">
+          <span data-icon="x" data-icon-class="icon"></span>
         </button>
       </div>
-      <p id="moveModalSubtitle" class="text-xs text-gray-400 mb-3">Choose a destination folder:</p>
-      <div id="moveFolderList" class="flex-1 overflow-y-auto space-y-1 pr-1 py-1 border-y border-white/10"></div>
-      <div class="flex items-center justify-end gap-2 pt-4">
-        <button type="button" id="cancelMoveBtn" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-sm font-medium text-gray-300">Cancel</button>
-      </div>
-    </div>
-  </div>
 
-  <!-- MODAL 5: Create / Edit Video Series & Episode -->
-  <div id="playlistModal" class="fixed inset-0 z-50 bg-black/75 backdrop-blur-xs hidden items-center justify-center p-4">
-    <div class="bg-[#1e1e1e] border border-white/10 rounded-3xl w-full max-w-lg p-6 shadow-2xl">
-      <div class="flex items-center justify-between mb-5">
-        <h3 id="playlistModalTitle" class="text-lg font-bold text-white">New Video Series</h3>
-        <button id="closePlaylistModalBtn" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10">
-          <i data-lucide="x" class="w-5 h-5"></i>
-        </button>
-      </div>
-      <form id="playlistForm" class="space-y-4">
+      <form id="unlockForm" class="form-stack">
+        <p class="modal-subtitle">This cloud workspace is end-to-end encrypted with AES-256-GCM. Enter your passphrase to decrypt your notes locally.</p>
+        <div id="unlockErrorMsg" class="error-banner hidden" role="alert"></div>
         <div>
-          <label class="block text-xs font-medium text-gray-400 mb-1.5">Series Title</label>
-          <input
-            id="playlistNameInput"
-            type="text"
-            required
-            placeholder="e.g. Lecture Videos"
-            class="w-full px-3.5 py-2.5 rounded-xl bg-[#141414] border border-white/10 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-400"
-          />
+          <label for="unlockPassphraseInput" class="field-label">Encryption Passphrase</label>
+          <input id="unlockPassphraseInput" type="password" required autocomplete="current-password" placeholder="Enter workspace passphrase" class="text-input" />
         </div>
-        <div class="flex items-center justify-end gap-2 pt-2">
-          <button type="button" id="cancelPlaylistBtn" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-sm font-medium text-gray-300">Cancel</button>
-          <button type="submit" class="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-sm font-semibold text-white">Save Series</button>
+        <label class="checkbox-row">
+          <input id="unlockRememberCheck" type="checkbox" />
+          <span>Remember passphrase on this device</span>
+        </label>
+        <div class="modal-footer modal-footer--split">
+          <button type="button" id="openSettingsFromUnlockBtn" class="btn btn--ghost btn--sm">Switch Room</button>
+          <button type="submit" class="btn btn--primary">Unlock</button>
         </div>
       </form>
     </div>
   </div>
 
-  <!-- MODAL 6: Add / Edit Episode -->
-  <div id="episodeModal" class="fixed inset-0 z-[70] bg-black/75 backdrop-blur-xs hidden items-center justify-center p-4">
-    <div class="bg-[#1e1e1e] border border-white/10 rounded-3xl w-full max-w-lg p-6 shadow-2xl">
-      <div class="flex items-center justify-between mb-5">
-        <h3 id="episodeModalTitle" class="text-lg font-bold text-white">Add Episode</h3>
-        <button id="closeEpisodeModalBtn" class="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/10">
-          <i data-lucide="x" class="w-5 h-5"></i>
+  <!-- MODAL 6: Move Destination Picker -->
+  <div id="moveModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="moveModalTitle" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <div class="modal-header__title-wrap">
+          <span class="nav-icon--accent" data-icon="folder-input" data-icon-class="icon"></span>
+          <h3 id="moveModalTitle" class="modal-title">Move to Folder</h3>
+        </div>
+        <button id="closeMoveModalBtn" type="button" class="icon-btn-close" aria-label="Close modal">
+          <span data-icon="x" data-icon-class="icon"></span>
         </button>
       </div>
-      <form id="episodeForm" class="space-y-4">
-        <div class="grid grid-cols-3 gap-3">
+      <p id="moveModalSubtitle" class="modal-subtitle">Choose a destination folder:</p>
+      <div id="moveFolderList" class="move-list"></div>
+      <div class="modal-footer">
+        <button type="button" id="cancelMoveBtn" class="btn btn--ghost">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL 7: Create / Rename Video Series -->
+  <div id="playlistModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="playlistModalTitle" aria-hidden="true">
+    <div class="modal-card modal-card--sm">
+      <div class="modal-header">
+        <h3 id="playlistModalTitle" class="modal-title">New Video Series</h3>
+        <button id="closePlaylistModalBtn" type="button" class="icon-btn-close" aria-label="Close modal">
+          <span data-icon="x" data-icon-class="icon"></span>
+        </button>
+      </div>
+      <form id="playlistForm" class="form-stack">
+        <div>
+          <label for="playlistNameInput" class="field-label">Series Title</label>
+          <input id="playlistNameInput" type="text" required maxlength="180" placeholder="e.g., Lecture Videos" class="text-input" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" id="cancelPlaylistBtn" class="btn btn--ghost">Cancel</button>
+          <button type="submit" class="btn btn--purple">Save Series</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL 8: Add / Edit Episode -->
+  <div id="episodeModal" class="modal-backdrop modal-backdrop--top hidden" role="dialog" aria-modal="true" aria-labelledby="episodeModalTitle" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3 id="episodeModalTitle" class="modal-title">Add Video URL</h3>
+        <button id="closeEpisodeModalBtn" type="button" class="icon-btn-close" aria-label="Close modal">
+          <span data-icon="x" data-icon-class="icon"></span>
+        </button>
+      </div>
+      <form id="episodeForm" class="form-stack">
+        <div class="grid-ep">
           <div>
-            <label class="block text-xs font-medium text-gray-400 mb-1.5">Episode #</label>
-            <input
-              id="episodeNumberInput"
-              type="number"
-              min="1"
-              step="1"
-              required
-              placeholder="1"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-[#141414] border border-white/10 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-400"
-            />
+            <label for="episodeNumberInput" class="field-label">Episode #</label>
+            <input id="episodeNumberInput" type="number" min="1" step="1" required placeholder="1" class="text-input" />
           </div>
-          <div class="col-span-2">
-            <label class="block text-xs font-medium text-gray-400 mb-1.5">Episode Title</label>
-            <input
-              id="episodeTitleInput"
-              type="text"
-              required
-              placeholder="e.g. Introduction & Basics"
-              class="w-full px-3.5 py-2.5 rounded-xl bg-[#141414] border border-white/10 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-400"
-            />
+          <div>
+            <label for="episodeTitleInput" class="field-label">Episode Title</label>
+            <input id="episodeTitleInput" type="text" required maxlength="220" placeholder="e.g., Introduction &amp; Basics" class="text-input" />
           </div>
         </div>
-        <div>
-          <label class="block text-xs font-medium text-gray-400 mb-1.5">Video URL (YouTube, Google Drive, Vimeo, or direct .mp4)</label>
-          <input
-            id="episodeUrlInput"
-            type="url"
-            required
-            placeholder="https://..."
-            class="w-full px-3.5 py-2.5 rounded-xl bg-[#141414] border border-white/10 text-sm text-white placeholder-gray-500 focus:outline-none focus:border-purple-400"
-          />
+        <div id="episodeUrlFieldWrap">
+          <label for="episodeUrlInput" class="field-label">Video URL (YouTube, Google Drive, Vimeo, or direct .mp4)</label>
+          <input id="episodeUrlInput" type="url" required placeholder="https://..." class="text-input" />
         </div>
-        <div class="flex items-center justify-end gap-2 pt-2">
-          <button type="button" id="cancelEpisodeBtn" class="px-4 py-2 rounded-xl bg-white/5 hover:bg-white/10 text-sm font-medium text-gray-300">Cancel</button>
-          <button type="submit" class="px-5 py-2 rounded-xl bg-purple-600 hover:bg-purple-500 text-sm font-semibold text-white">Save Episode</button>
+        <div class="modal-footer">
+          <button type="button" id="cancelEpisodeBtn" class="btn btn--ghost">Cancel</button>
+          <button type="submit" class="btn btn--purple">Save Episode</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- MODAL 9: Custom Non-Blocking Confirm Dialog -->
+  <div id="confirmModal" class="modal-backdrop modal-backdrop--confirm hidden" role="alertdialog" aria-modal="true" aria-labelledby="confirmModalTitle" aria-describedby="confirmModalMessage" aria-hidden="true">
+    <div class="modal-card modal-card--sm">
+      <div class="modal-header">
+        <h3 id="confirmModalTitle" class="modal-title">Confirm Action</h3>
+        <button id="confirmModalCloseBtn" type="button" class="icon-btn-close" aria-label="Close">
+          <span data-icon="x" data-icon-class="icon"></span>
+        </button>
+      </div>
+      <p id="confirmModalMessage" class="modal-subtitle"></p>
+      <div class="modal-footer">
+        <button type="button" id="confirmModalCancelBtn" class="btn btn--ghost">Cancel</button>
+        <button type="button" id="confirmModalOkBtn" class="btn btn--danger">Confirm</button>
+      </div>
     </div>
   </div>
 
   <!-- FULLSCREEN VIDEO SERIES PLAYER OVERLAY -->
-  <div id="playlistOverlay" class="fixed inset-0 w-full h-full z-50 bg-[#121212] hidden flex-col">
-    <!-- Top Header -->
-    <header class="h-14 shrink-0 px-4 border-b border-white/10 bg-[#181818] flex items-center justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <button id="playlistBackBtn" class="p-2 rounded-xl bg-white/5 hover:bg-white/10 text-gray-200 transition" title="Back">
-          <i data-lucide="arrow-left" class="w-4 h-4"></i>
+  <div id="playlistOverlay" class="playlist-overlay hidden" aria-hidden="true">
+    <header class="playlist-header">
+      <div class="playlist-header__left">
+        <button id="playlistBackBtn" type="button" class="tool-btn tool-btn--icon" title="Back (Esc)" aria-label="Back to workspace">
+          <span data-icon="arrow-left" data-icon-class="icon icon--sm"></span>
         </button>
-        <div class="min-w-0">
-          <h2 id="playlistViewerTitle" class="text-sm md:text-base font-bold text-white truncate">Video Series</h2>
-          <p id="playlistViewerCount" class="text-[11px] text-gray-400">0 Episodes</p>
+        <div class="playlist-header__titles">
+          <h2 id="playlistViewerTitle">Video Series</h2>
+          <p id="playlistViewerCount">0 Episodes</p>
         </div>
       </div>
-      <input type="file" id="episodeFileInput" accept="video/*" multiple class="hidden" />
-      <button id="playlistAddEpBtn" class="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-xs font-semibold text-white transition shrink-0">
-        <i data-lucide="plus" class="w-3.5 h-3.5"></i>
-        <span>Add Videos</span>
-      </button>
+      <div class="playlist-header__actions">
+        <input type="file" id="episodeFileInput" accept="video/*" multiple class="hidden" />
+        <button id="playlistAddUrlBtn" type="button" class="btn btn--ghost btn--sm">
+          <span data-icon="link" data-icon-class="icon icon--xs"></span>
+          <span class="hide-sm">Add URL</span>
+        </button>
+        <button id="playlistAddEpBtn" type="button" class="btn btn--purple btn--sm">
+          <span data-icon="upload" data-icon-class="icon icon--xs"></span>
+          <span>Upload Videos</span>
+        </button>
+      </div>
     </header>
 
-    <!-- Main Content: Player + Ordered Episode List -->
-    <div class="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden">
-      <!-- Video Player Area -->
-      <div class="flex-1 flex flex-col bg-[#0d0d0d] min-h-0">
-        <div id="playlistPlayerContainer" class="flex-1 flex items-center justify-center p-2 md:p-4 min-h-[240px] overflow-hidden">
-          <p class="text-sm text-gray-400">Select an episode to watch</p>
+    <div class="playlist-body">
+      <div class="player-stage">
+        <div id="playlistPlayerContainer" class="player-viewport">
+          <p class="player-loading">Select an episode to watch</p>
         </div>
-        <!-- Episode Info & Free Navigation Controls -->
-        <div class="shrink-0 px-4 py-3 border-t border-white/10 bg-[#161616] flex items-center justify-between gap-3 flex-wrap">
-          <div class="min-w-0 flex-1">
-            <span id="playlistActiveEpBadge" class="inline-block text-[11px] font-bold text-purple-300 bg-purple-500/20 px-2 py-0.5 rounded-md mb-0.5">Episode 1</span>
-            <h3 id="playlistActiveEpTitle" class="text-sm font-semibold text-white truncate">—</h3>
+        <div class="player-controls">
+          <div class="player-controls__info">
+            <span id="playlistActiveEpBadge" class="ep-active-badge">Episode 1</span>
+            <h3 id="playlistActiveEpTitle">—</h3>
           </div>
-          <div class="flex items-center gap-2 shrink-0">
-            <a id="playlistOpenExternalBtn" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-xs font-medium text-gray-300 transition">
+          <div class="player-controls__btns">
+            <select id="playlistSpeedSelect" class="speed-select hidden" aria-label="Playback speed" title="Playback Speed">
+              <option value="0.75">0.75×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.25">1.25×</option>
+              <option value="1.5">1.5×</option>
+              <option value="1.75">1.75×</option>
+              <option value="2">2×</option>
+            </select>
+            <a id="playlistOpenExternalBtn" href="#" target="_blank" rel="noopener noreferrer" class="btn btn--ghost btn--xs hidden">
               Open ↗
             </a>
-            <button id="playlistPrevBtn" class="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-white/10 hover:bg-white/15 disabled:opacity-30 text-xs font-semibold text-white transition">
-              <i data-lucide="chevron-left" class="w-4 h-4"></i>
+            <button id="playlistPrevBtn" type="button" class="btn btn--ghost btn--sm" title="Previous Episode (Alt+Left)">
+              <span data-icon="chevron-left" data-icon-class="icon icon--xs"></span>
               <span>Prev</span>
             </button>
-            <button id="playlistNextBtn" class="flex items-center gap-1 px-3 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-500 disabled:opacity-30 text-xs font-semibold text-white transition">
+            <button id="playlistNextBtn" type="button" class="btn btn--purple btn--sm" title="Next Episode (Alt+Right)">
               <span>Next</span>
-              <i data-lucide="chevron-right" class="w-4 h-4"></i>
+              <span data-icon="chevron-right" data-icon-class="icon icon--xs"></span>
             </button>
           </div>
         </div>
       </div>
 
-      <!-- Ordered Episode List Sidebar -->
-      <aside class="w-full lg:w-80 xl:w-96 h-60 lg:h-auto shrink-0 border-t lg:border-t-0 lg:border-l border-white/10 bg-[#181818] flex flex-col min-h-0">
-        <div class="px-4 py-3 border-b border-white/10 flex items-center justify-between">
-          <span class="text-xs font-bold uppercase tracking-wider text-gray-400">Episodes (Ordered)</span>
-          <span class="text-[11px] text-gray-500">Click any episode</span>
+      <aside class="episodes-pane" aria-label="Episode List">
+        <div class="episodes-pane__head">
+          <span>Episodes (Ordered)</span>
+          <span>Click any</span>
         </div>
-        <div id="playlistEpisodesList" class="flex-1 overflow-y-auto p-2 space-y-1.5"></div>
+        <div id="episodeFilterWrap" class="episodes-pane__filter hidden">
+          <input id="episodeSearchInput" type="text" placeholder="Filter episodes..." aria-label="Filter episodes" />
+        </div>
+        <div id="playlistEpisodesList" class="episodes-list"></div>
       </aside>
     </div>
   </div>
 
-  <!-- VIEWPORT FULLSCREEN LESSON VIEWER OVERLAY -->
-  <div id="viewerOverlay" class="fixed inset-0 w-full h-full z-50 bg-[#121212] hidden">
+  <!-- FULLSCREEN ISOLATED HTML LESSON VIEWER -->
+  <div id="viewerOverlay" class="viewer-overlay hidden" aria-hidden="true">
     <iframe
       id="viewerIframe"
-      class="fixed inset-0 w-full h-full z-50 border-0 bg-white"
-      sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"
+      class="viewer-iframe"
+      sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"
+      referrerpolicy="no-referrer"
+      title="Study Note Viewer"
     ></iframe>
-    <!-- Bottom-Left Exit (✕) & Gemini Copilot (✨) Buttons -->
-    <div class="fixed bottom-4 left-4 z-[60] flex items-center gap-2">
-      <button
-        id="viewerBackBtn"
-        title="Close Lesson"
-        aria-label="Close Lesson"
-        class="w-10 h-10 rounded-full bg-black/75 hover:bg-black/90 text-white border border-white/20 shadow-2xl flex items-center justify-center opacity-35 hover:opacity-100 transition-opacity duration-200"
-      >
-        <i data-lucide="x" class="w-5 h-5"></i>
+    <div class="viewer-dock">
+      <button id="viewerBackBtn" type="button" title="Close Lesson (Esc)" aria-label="Close Lesson" class="viewer-dock__btn">
+        <span data-icon="x" data-icon-class="icon icon--sm"></span>
       </button>
+      <button id="viewerEditBtn" type="button" title="Edit HTML Code" aria-label="Edit HTML Code" class="viewer-dock__btn">
+        <span data-icon="code-2" data-icon-class="icon icon--sm"></span>
+      </button>
+      <button id="viewerDownloadBtn" type="button" title="Download .html File" aria-label="Download HTML File" class="viewer-dock__btn">
+        <span data-icon="download" data-icon-class="icon icon--sm"></span>
+      </button>
+      <span id="viewerFileTitle" class="sr-only"></span>
     </div>
   </div>
 
-  <script src="app.js?v=26"></script>
-  <script>
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker.getRegistrations().then((regs) => regs.forEach((r) => r.update()));
-        navigator.serviceWorker.register('./sw.js').then((reg) => reg.update()).catch(() => {});
-      });
-    }
-  </script>
+  <!-- Non-blocking Toast Notification Stack -->
+  <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="js/main.js?v=27"></script>
 </body>
 </html>
