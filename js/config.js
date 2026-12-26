@@ -11,8 +11,8 @@
 export const APP_CONFIG = Object.freeze({
   appName: 'Folio',
   appSubtitle: 'Study Archive',
-  version: 'v31',
-  cacheName: 'sn-study-hub-v31',
+  version: 'v32',
+  cacheName: 'sn-study-hub-v32',
 
   // Preserves existing owner workspace seamlessly. Set to '' for multi-tenant commercial builds.
   defaultSyncKey: 'sn-study-hub-itslatef-v1',

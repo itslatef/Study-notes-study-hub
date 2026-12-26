@@ -3,7 +3,7 @@
  * Rule 4: NEVER intercepts cross-origin requests (ntfy.sh, GitHub API, Firebase, GitHub Releases, Google Drive).
  * Precaches all local static assets for 100% offline launch.
  */
-const CACHE_NAME = 'sn-study-hub-v31';
+const CACHE_NAME = 'sn-study-hub-v32';
 const ASSETS = [
   './',
   './index.html',
@@ -11,8 +11,8 @@ const ASSETS = [
   './favicon.svg',
   './icon-192.png',
   './icon-512.png',
-  './css/tokens.css?v=31',
-  './css/app.css?v=31',
+  './css/tokens.css?v=32',
+  './css/app.css?v=32',
   './js/config.js',
   './js/constants.js',
   './js/icons.js',
@@ -32,7 +32,7 @@ const ASSETS = [
   './js/ui/playlist.js',
   './js/ui/palette.js',
   './js/ui/modals.js',
-  './js/main.js?v=31',
+  './js/main.js?v=32',
 ];
 
 self.addEventListener('install', (event) => {

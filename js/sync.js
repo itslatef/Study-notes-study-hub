@@ -1195,14 +1195,13 @@ export function applyVideoCatalogToItems(items, catalog, dismissedIds = [], purg
       const deletedOrDismissed =
         dismissedSet.has(stableFolderId) ||
         dismissedSet.has(stablePlId) ||
-        dismissedSet.has(stableSubjId) ||
         hasDismissedTag ||
-        Boolean(purgedMap[stableFolderId] || purgedMap[stablePlId] || purgedMap[stableSubjId]) ||
+        Boolean(purgedMap[stableFolderId] || purgedMap[stablePlId]) ||
         hasTrashedMatchingSeries;
 
       if (deletedOrDismissed) continue;
 
-      // 3. Find matching root subject folder (also honor trashed root subject folder)
+      // 3. Find matching root subject folder (only honor trashed/purged/dismissed stableSubjId when NO active subject exists!)
       const matchesSubject = (f) => {
         const fn = normalizeCatalogName(f.name);
         if (fn === subjTarget || (CATALOG_SUBJECT_ALIASES[fn] || fn) === subjTarget) return true;
@@ -1220,7 +1219,9 @@ export function applyVideoCatalogToItems(items, catalog, dismissedIds = [], purg
         const trashedSubject = items.some(
           (i) => i.type === ITEM_TYPES.FOLDER && !i.parentId && i.deletedAt && matchesSubject(i)
         );
-        if (trashedSubject) continue;
+        if (trashedSubject || dismissedSet.has(stableSubjId) || Boolean(purgedMap[stableSubjId])) {
+          continue;
+        }
 
         subjFolder = {
           id: stableSubjId,

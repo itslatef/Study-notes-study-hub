@@ -515,3 +515,45 @@ test('Catalog Regression v30: NEVER duplicates trashed or purged random-ID folde
   assert.equal(dedupedSafe.some((i) => i.id === 'fil-user-note'), true);
   assert.equal(dedupedSafe.some((i) => i.id === 'fld-cat-videos-gdi-02-1-daten-und-ganzzahlen'), true);
 });
+
+test('Catalog Regression v32: Purged duplicate fld-cat-<subject> NEVER blocks new lessons when active subject folder exists', () => {
+  const epUrl = 'https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-7-differentialrechnung-i/ep1.mp4';
+  const catalog = {
+    updatedAt: 900,
+    series: [
+      {
+        tag: 'videos-mathe3-7-differentialrechnung-i',
+        subject: 'Mathe3',
+        lesson: '7-Differentialrechnung I',
+        playlistName: 'Lecture Videos',
+        updatedAt: 900,
+        episodes: [{ id: 'ep-1', number: 1, title: 'ep1', url: epUrl, storage: 'url' }],
+      },
+    ],
+  };
+
+  // Case 1: Active root folder '01-Mathe 3' exists, while duplicate 'fld-cat-mathe-3' was purged/dismissed -> MUST add new lesson into '01-Mathe 3'
+  const itemsWithActiveSubject = [
+    { id: 'fld-user-mathe3', parentId: null, type: 'folder', name: '01-Mathe 3', updatedAt: 100 },
+  ];
+  const res1 = applyVideoCatalogToItems(
+    itemsWithActiveSubject,
+    catalog,
+    ['fld-cat-mathe-3'],
+    { 'fld-cat-mathe-3': 500 },
+    1000
+  );
+  assert.equal(res1.changed, true);
+  const lessonFolder = res1.items.find((i) => i.id === 'fld-cat-videos-mathe3-7-differentialrechnung-i');
+  const playlist = res1.items.find((i) => i.id === 'vid-cat-videos-mathe3-7-differentialrechnung-i');
+  assert.ok(lessonFolder);
+  assert.equal(lessonFolder.parentId, 'fld-user-mathe3');
+  assert.ok(playlist);
+  assert.equal(playlist.parentId, lessonFolder.id);
+  assert.equal(res1.items.some((i) => i.id === 'fld-cat-mathe-3'), false);
+
+  // Case 2: NO active subject folder exists and 'fld-cat-mathe-3' was purged -> MUST NOT resurrect 'fld-cat-mathe-3'
+  const res2 = applyVideoCatalogToItems([], catalog, [], { 'fld-cat-mathe-3': 500 }, 1000);
+  assert.equal(res2.changed, false);
+  assert.equal(res2.items.length, 0);
+});
