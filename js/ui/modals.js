@@ -9,6 +9,7 @@
  * - Full-Viewport Vault Lock / E2EE Unlock Screen
  * - Playlist & Episode Modals
  */
+import { APP_CONFIG } from '../config.js';
 import {
   FOLDER_COLORS,
   FOLDER_ICONS,
@@ -23,7 +24,6 @@ import {
   escapeHtml,
   sanitizeColor,
   stripScriptsForPreview,
-  evaluateRoomKeyEntropy,
 } from '../security.js';
 import { evaluatePassphraseStrength } from '../crypto.js';
 import { getStorageEstimate, formatBytes } from '../storage.js';
@@ -116,7 +116,7 @@ export function renderFolderPickers() {
     previewEmblem.innerHTML = renderFolderEmblem(state.selectedIcon, 'icon icon--md', escapeHtml);
   }
   if (previewTitle && nameInput) {
-    previewTitle.textContent = nameInput.value.trim() || 'New Collection';
+    previewTitle.textContent = nameInput.value.trim() || 'New Folder';
   }
 }
 
@@ -125,21 +125,18 @@ export function openFolderModal(folderId = null) {
   state.openMenuFileId = null;
   const title = document.getElementById('folderModalTitle');
   const nameInput = document.getElementById('folderNameInput');
-  const tagsInput = document.getElementById('folderTagsInput');
   if (!nameInput) return;
 
   if (folderId) {
     const folder = state.items.find((i) => i.id === folderId && i.type === ITEM_TYPES.FOLDER);
     if (!folder) return;
-    if (title) title.textContent = 'Edit Collection Folder';
+    if (title) title.textContent = 'Edit Folder';
     nameInput.value = folder.name;
-    if (tagsInput) tagsInput.value = Array.isArray(folder.tags) ? folder.tags.join(', ') : '';
     state.selectedColor = sanitizeColor(folder.color, FOLDER_COLORS[0].hex);
     state.selectedIcon = folder.icon || '';
   } else {
-    if (title) title.textContent = 'New Collection Folder';
+    if (title) title.textContent = 'New Folder';
     nameInput.value = '';
-    if (tagsInput) tagsInput.value = '';
     state.selectedColor = FOLDER_COLORS[Math.floor(Math.random() * FOLDER_COLORS.length)].hex;
     state.selectedIcon = '';
   }
@@ -185,24 +182,35 @@ export function updateNoteStudioPreview() {
   }
 }
 
-export function setFileEditorMode(mode = 'markdown') {
-  state.fileEditorMode = mode === 'html' ? 'html' : 'markdown';
+export function setFileEditorMode(mode = 'html') {
+  state.fileEditorMode = mode === 'markdown' ? 'markdown' : 'html';
+  const modeTabs = document.getElementById('fileModeTabs');
   const mdBtn = document.getElementById('fileModeMarkdownBtn');
   const htmlBtn = document.getElementById('fileModeHtmlBtn');
+  const splitBtn = document.getElementById('fileTabSplitBtn');
   const formatBar = document.getElementById('mdFormatBar');
   const tplSelect = document.getElementById('noteTemplateSelect');
   const codeArea = document.getElementById('htmlCodeInput');
+  const subtitle = document.getElementById('fileModalSubtitle');
 
   const isMd = state.fileEditorMode === 'markdown';
+  modeTabs?.classList.toggle('hidden', !isMd);
   mdBtn?.classList.toggle('is-active', isMd);
   htmlBtn?.classList.toggle('is-active', !isMd);
+  splitBtn?.classList.toggle('hidden', !isMd);
   formatBar?.classList.toggle('hidden', !isMd);
   tplSelect?.classList.toggle('hidden', !isMd);
 
+  if (subtitle) {
+    subtitle.textContent = isMd
+      ? 'Edit your Markdown note with live preview.'
+      : 'Paste HTML code or import an .html file from your device.';
+  }
+
   if (codeArea) {
     codeArea.placeholder = isMd
-      ? '# Lecture Title\n\n## Core Concepts\n\n- Key idea or definition\n- [ ] Practice problem set\n\n> [!NOTE]\n> Important exam insight...'
-      : '<!DOCTYPE html>\n<html>\n<head><title>Lecture Notes</title></head>\n<body>\n  <h1>Interactive HTML Document</h1>\n</body>\n</html>';
+      ? '# Lecture Title\n\nWrite your study note...'
+      : 'Paste your HTML code here, or click Import .html above...';
   }
   updateNoteStudioPreview();
 }
@@ -269,14 +277,13 @@ export function applyNoteTemplate(templateId) {
   updateNoteStudioPreview();
 }
 
-export function openFileModal(fileId = null, initialMode = 'markdown') {
+export function openFileModal(fileId = null, initialMode = 'html') {
   state.editingFileId = fileId;
   state.openMenuFileId = null;
 
   const title = document.getElementById('fileModalTitle');
   const codeInput = document.getElementById('htmlCodeInput');
   const overrideInput = document.getElementById('fileTitleOverrideInput');
-  const tagsInput = document.getElementById('fileTagsInput');
   const tplSelect = document.getElementById('noteTemplateSelect');
   if (!codeInput) return;
 
@@ -290,15 +297,13 @@ export function openFileModal(fileId = null, initialMode = 'markdown') {
     codeInput.value = isMd ? file.markdownContent : (file.htmlContent || '');
     const autoName = isMd ? extractMarkdownTitle(codeInput.value) : extractHtmlTitle(codeInput.value);
     if (overrideInput) overrideInput.value = file.name !== autoName ? file.name : '';
-    if (tagsInput) tagsInput.value = Array.isArray(file.tags) ? file.tags.join(', ') : '';
     setFileEditorMode(isMd ? 'markdown' : 'html');
     setFileModalTab(isMd ? 'split' : 'write');
   } else {
-    const mode = initialMode === 'html' ? 'html' : 'markdown';
+    const mode = initialMode === 'markdown' ? 'markdown' : 'html';
     if (title) title.textContent = mode === 'markdown' ? 'New Study Note' : 'New HTML Document';
     codeInput.value = '';
     if (overrideInput) overrideInput.value = '';
-    if (tagsInput) tagsInput.value = '';
     setFileEditorMode(mode);
     setFileModalTab(mode === 'markdown' ? 'split' : 'write');
   }
@@ -439,25 +444,11 @@ export function closeMoveModal(preferReplace = false) {
   closeModalCleanly('move', closeMoveModalDom, preferReplace);
 }
 
-/* ==================== 5. 4-TAB WORKSPACE SETTINGS CENTER ==================== */
+/* ==================== 5. SIMPLE SYNC & BACKUP MODAL ==================== */
 let selectedProviderDraft = SYNC_PROVIDERS.CLOUD;
 
 export function getSelectedProviderDraft() {
   return selectedProviderDraft;
-}
-
-export function setSettingsTab(tab = 'sync') {
-  state.activeSettingsTab = ['sync', 'security', 'storage', 'backup'].includes(tab) ? tab : 'sync';
-  document.querySelectorAll('#settingsTabBar [data-settings-tab]').forEach((btn) => {
-    btn.classList.toggle('is-active', btn.getAttribute('data-settings-tab') === state.activeSettingsTab);
-  });
-  document.getElementById('settingsPaneSync')?.classList.toggle('hidden', state.activeSettingsTab !== 'sync');
-  document.getElementById('settingsPaneSecurity')?.classList.toggle('hidden', state.activeSettingsTab !== 'security');
-  document.getElementById('settingsPaneStorage')?.classList.toggle('hidden', state.activeSettingsTab !== 'storage');
-  document.getElementById('settingsPaneBackup')?.classList.toggle('hidden', state.activeSettingsTab !== 'backup');
-
-  if (state.activeSettingsTab === 'sync') renderSyncHealthDiagnostics();
-  if (state.activeSettingsTab === 'security') renderSecurityPosture();
 }
 
 export function setSyncProviderDraft(provider) {
@@ -472,113 +463,109 @@ export function setSyncProviderDraft(provider) {
   document.getElementById('providerFieldsGithub')?.classList.toggle('hidden', selectedProviderDraft !== SYNC_PROVIDERS.GITHUB);
   document.getElementById('providerFieldsFirebase')?.classList.toggle('hidden', selectedProviderDraft !== SYNC_PROVIDERS.FIREBASE);
   document.getElementById('providerFieldsCustom')?.classList.toggle('hidden', selectedProviderDraft !== SYNC_PROVIDERS.CUSTOM);
+  renderPrivacyNotice();
 }
 
 export function renderSyncHealthDiagnostics() {
-  const statusEl = document.getElementById('syncHealthStatusVal');
-  const lastEl = document.getElementById('syncHealthLastVal');
-  const expiryEl = document.getElementById('syncHealthExpiryVal');
-  const pendingEl = document.getElementById('syncHealthPendingVal');
-  const logEl = document.getElementById('syncTelemetryLog');
+  const dotEl = document.getElementById('modalSyncDot');
+  const titleEl = document.getElementById('modalSyncStatusTitle');
+  const subEl = document.getElementById('modalSyncStatusSub');
 
-  if (statusEl) {
-    const conn = getProviderDisplayName();
-    statusEl.textContent = state.lastSyncError
-      ? `Warning: ${state.lastSyncError.slice(0, 44)}`
-      : `${state.syncLabel} · ${conn}`;
+  if (dotEl) {
+    dotEl.className = 'status-dot';
+    if (state.syncStatus === 'syncing') dotEl.classList.add('status-dot--syncing');
+    else if (state.syncStatus === 'pending') dotEl.classList.add('status-dot--pending');
+    else if (state.syncStatus === 'online') dotEl.classList.add('status-dot--online');
+    else if (state.syncStatus === 'locked' || state.syncStatus === 'error') dotEl.classList.add('status-dot--locked');
+    else dotEl.classList.add('status-dot--local');
   }
-  if (lastEl) {
-    lastEl.textContent = state.lastSyncedAt
-      ? new Date(state.lastSyncedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
-      : 'Not yet synced';
-  }
-  if (expiryEl) {
-    expiryEl.textContent = state.syncProvider === SYNC_PROVIDERS.CLOUD
-      ? 'Permanent · GZIP + 10s Live Poll'
-      : 'Permanent (Zero Expiry)';
-  }
-  if (pendingEl) {
-    pendingEl.textContent = state.hasPendingPush
-      ? `${Math.max(1, state.dirtyIds.size)} pending edit(s)`
-      : '0 (Up to date)';
-  }
-  if (logEl) {
-    if (!state.syncLog.length) {
-      logEl.innerHTML = '<div class="sync-log-entry">No sync events recorded yet.</div>';
+
+  if (titleEl) {
+    if (state.lastSyncError) {
+      titleEl.textContent = 'Sync Issue';
+    } else if (state.syncStatus === 'syncing') {
+      titleEl.textContent = 'Syncing...';
+    } else if (state.hasPendingPush) {
+      titleEl.textContent = 'Saving Changes...';
+    } else if (state.syncStatus === 'online') {
+      titleEl.textContent = state.e2eePassphrase ? 'Synced & Password Protected' : 'Synced';
     } else {
-      logEl.innerHTML = state.syncLog
-        .slice(0, 10)
-        .map((e) => {
-          const t = new Date(e.ts).toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
-          return `<div class="sync-log-entry sync-log-entry--${e.kind}"><span>${t}</span><span>${escapeHtml(e.message)}</span></div>`;
-        })
-        .join('');
+      titleEl.textContent = state.syncLabel || 'Saved Locally';
+    }
+  }
+
+  if (subEl) {
+    const providerLabel = getProviderDisplayName(state.syncProvider);
+    if (state.lastSyncError) {
+      subEl.textContent = `${state.lastSyncError.slice(0, 72)} · Your local files are safe.`;
+    } else if (state.lastSyncedAt) {
+      const timeStr = new Date(state.lastSyncedAt).toLocaleTimeString('en-US', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      subEl.textContent = `Last synced at ${timeStr} via ${providerLabel}.`;
+    } else {
+      subEl.textContent = `Automatic sync via ${providerLabel}.`;
     }
   }
 }
 
-export function renderSecurityPosture() {
-  const listEl = document.getElementById('securityPostureList');
-  if (!listEl) return;
+export function renderPrivacyNotice() {
+  const box = document.getElementById('syncPrivacyNotice');
+  const iconEl = document.getElementById('syncPrivacyIcon');
+  const textEl = document.getElementById('syncPrivacyText');
+  if (!box || !textEl) return;
 
   const passVal = document.getElementById('e2eePassphraseInput')?.value ?? state.e2eePassphrase;
-  const roomVal = document.getElementById('syncKeyInput')?.value ?? state.syncKey;
-  const entropy = evaluateRoomKeyEntropy(roomVal);
-  const e2eeOn = Boolean(passVal);
-  const isHttps = typeof location !== 'undefined' && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+  const roomVal = (document.getElementById('syncKeyInput')?.value ?? state.syncKey).trim();
+  const hasPass = Boolean(passVal);
+  const isDefaultPublicCode = Boolean(APP_CONFIG.defaultSyncKey && roomVal === APP_CONFIG.defaultSyncKey);
 
-  const checks = [
-    {
-      label: 'End-to-End Encryption (AES-256-GCM + AAD)',
-      ok: e2eeOn,
-      text: e2eeOn ? 'Active (PBKDF2 310k)' : 'Disabled',
-    },
-    {
-      label: 'Local Passphrase Protection',
-      ok: true,
-      text: e2eeOn ? 'Non-extractable IDB Key' : 'No secret stored',
-    },
-    {
-      label: 'Room Key Entropy',
-      ok: entropy.level === 'strong',
-      text: entropy.level === 'strong' ? '128-bit High Entropy' : entropy.label,
-    },
-    {
-      label: 'Document Sandbox Isolation',
-      ok: true,
-      text: 'Strict (Opaque Origin · No allow-same-origin)',
-    },
-    {
-      label: 'Transport Layer Security',
-      ok: isHttps,
-      text: isHttps ? 'HTTPS / Secure Context' : 'Insecure HTTP',
-    },
-  ];
-
-  listEl.innerHTML = checks
-    .map(
-      (c) => `
-      <div class="posture-row">
-        <span>${escapeHtml(c.label)}</span>
-        <span class="${c.ok ? 'posture-status--ok' : 'posture-status--warn'}">${escapeHtml(c.text)}</span>
-      </div>
-    `
-    )
-    .join('');
+  if (hasPass) {
+    box.className = 'privacy-notice privacy-notice--safe';
+    if (iconEl) iconEl.innerHTML = icon('shield-check', 'icon icon--xs');
+    textEl.textContent = 'Protected: Your notes are encrypted with your password before they leave your device.';
+  } else if (selectedProviderDraft === SYNC_PROVIDERS.GITHUB) {
+    box.className = 'privacy-notice privacy-notice--safe';
+    if (iconEl) iconEl.innerHTML = icon('shield-check', 'icon icon--xs');
+    textEl.textContent = 'Stored privately in your own GitHub account (Secret Gist).';
+  } else if (isDefaultPublicCode && selectedProviderDraft === SYNC_PROVIDERS.CLOUD) {
+    box.className = 'privacy-notice privacy-notice--warn';
+    if (iconEl) iconEl.innerHTML = icon('alert-triangle', 'icon icon--xs');
+    textEl.textContent = 'Standard sync (not encrypted). Add a Sync Password below if you want to keep your notes private.';
+  } else {
+    box.className = 'privacy-notice privacy-notice--info';
+    if (iconEl) iconEl.innerHTML = icon('shield', 'icon icon--xs');
+    textEl.textContent = 'Standard sync. Only devices with this Sync Code can open it. Add a Password below for extra privacy.';
+  }
 }
 
 export function updatePassphraseMeter(passphrase) {
   const meter = document.getElementById('e2eeStrengthMeter');
   const label = document.getElementById('e2eeStrengthLabel');
-  if (!meter || !label) return;
+  const lockBtn = document.getElementById('lockVaultNowBtn');
   const res = evaluatePassphraseStrength(passphrase);
-  meter.className = `strength-bar strength-bar--${res.level}`;
-  label.textContent = res.label;
-  renderSecurityPosture();
+
+  const simpleLabels = {
+    none: 'Off',
+    weak: 'Weak',
+    fair: 'Fair',
+    good: 'Good',
+    strong: 'Strong',
+  };
+
+  if (meter) meter.className = `strength-bar strength-bar--${res.level}`;
+  if (label) label.textContent = simpleLabels[res.level] || 'Off';
+  if (lockBtn) {
+    lockBtn.classList.toggle('hidden', !state.e2eePassphrase);
+  }
+  renderPrivacyNotice();
 }
 
-export async function openCloudModal(initialTab = 'sync') {
+export async function openCloudModal() {
   const syncKeyInput = document.getElementById('syncKeyInput');
+  const visLabel = document.getElementById('toggleSyncKeyVisLabel');
+  const advDetails = document.getElementById('advancedSyncDetails');
   const ghTokenInput = document.getElementById('githubTokenInput');
   const ghGistInput = document.getElementById('githubGistIdInput');
   const fbInput = document.getElementById('firebaseUrlInput');
@@ -593,7 +580,14 @@ export async function openCloudModal(initialTab = 'sync') {
   const statsEl = document.getElementById('storageDiagnostics');
   const barEl = document.getElementById('storageQuotaBar');
 
-  if (syncKeyInput) syncKeyInput.value = state.syncKey;
+  if (syncKeyInput) {
+    syncKeyInput.type = 'password';
+    syncKeyInput.value = state.syncKey;
+  }
+  if (visLabel) visLabel.textContent = 'Show';
+  if (advDetails) {
+    advDetails.open = state.syncProvider !== SYNC_PROVIDERS.CLOUD;
+  }
   if (ghTokenInput) ghTokenInput.value = state.githubToken;
   if (ghGistInput) ghGistInput.value = state.githubGistId;
   if (fbInput) fbInput.value = state.firebaseUrl;
@@ -608,12 +602,12 @@ export async function openCloudModal(initialTab = 'sync') {
 
   setSyncProviderDraft(state.syncProvider);
   updatePassphraseMeter(state.e2eePassphrase || '');
-  setSettingsTab(initialTab);
+  renderSyncHealthDiagnostics();
 
   if (statsEl) {
     const activeCount = state.items.filter((i) => !i.deletedAt).length;
     const trashCount = state.items.filter((i) => Boolean(i.deletedAt)).length;
-    statsEl.textContent = `${activeCount} active · ${trashCount} in Trash`;
+    statsEl.textContent = `${activeCount} items · ${trashCount} in Trash`;
     getStorageEstimate().then((est) => {
       if (!statsEl) return;
       if (est) {
@@ -668,13 +662,13 @@ export function closeBackupCryptoModal(preferReplace = false) {
   closeModalCleanly('backupCrypto', closeBackupCryptoModalDom, preferReplace);
 }
 
-/* ==================== 7. VAULT LOCK / E2EE UNLOCK SCREEN ==================== */
+/* ==================== 7. WORKSPACE LOCK / PASSWORD UNLOCK SCREEN ==================== */
 export function openUnlockModal(wrongAttempt = false) {
   const input = document.getElementById('unlockPassphraseInput');
   const errEl = document.getElementById('unlockErrorMsg');
   if (input) input.value = '';
   if (errEl) {
-    errEl.textContent = wrongAttempt ? 'Incorrect passphrase. Please try again.' : '';
+    errEl.textContent = wrongAttempt ? 'Incorrect password. Please try again.' : '';
     errEl.classList.toggle('hidden', !wrongAttempt);
   }
   showModalEl('unlockModal', 'unlock', input);
@@ -695,7 +689,6 @@ export function openPlaylistModal(playlistId = null) {
 
   const titleEl = document.getElementById('playlistModalTitle');
   const nameInput = document.getElementById('playlistNameInput');
-  const tagsInput = document.getElementById('playlistTagsInput');
   if (!nameInput) return;
 
   if (playlistId) {
@@ -703,11 +696,9 @@ export function openPlaylistModal(playlistId = null) {
     if (!existing) return;
     if (titleEl) titleEl.textContent = 'Rename Video Series';
     nameInput.value = existing.name;
-    if (tagsInput) tagsInput.value = Array.isArray(existing.tags) ? existing.tags.join(', ') : '';
   } else {
     if (titleEl) titleEl.textContent = 'New Video Series';
     nameInput.value = 'Lecture Videos';
-    if (tagsInput) tagsInput.value = '';
   }
 
   showModalEl('playlistModal', 'playlist', nameInput);

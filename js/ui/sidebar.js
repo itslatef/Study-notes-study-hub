@@ -46,15 +46,15 @@ export function renderSyncStatusFooter() {
     if (state.e2eeLocked || state.manualVaultLocked) {
       shieldEl.className = 'security-pill security-pill--locked';
       shieldEl.innerHTML = `${icon('lock', 'icon icon--xs')}<span>Locked</span>`;
-      shieldEl.title = 'Vault is encrypted and locked.';
+      shieldEl.title = 'Workspace is locked with a password.';
     } else if (state.e2eePassphrase) {
       shieldEl.className = 'security-pill security-pill--e2ee';
-      shieldEl.innerHTML = `${icon('shield-check', 'icon icon--xs')}<span>Vault</span>`;
-      shieldEl.title = 'AES-256-GCM End-to-End Encryption Active';
+      shieldEl.innerHTML = `${icon('shield-check', 'icon icon--xs')}<span>Private</span>`;
+      shieldEl.title = 'Password protection is active.';
     } else {
       shieldEl.className = 'security-pill security-pill--standard';
       shieldEl.innerHTML = `${icon('cloud', 'icon icon--xs')}<span>Sync</span>`;
-      shieldEl.title = 'Standard Cloud Sync (Enable Vault E2EE in Settings)';
+      shieldEl.title = 'Open Sync & Backup settings';
     }
   }
 

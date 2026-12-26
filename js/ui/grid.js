@@ -395,92 +395,13 @@ function renderGridCard(item, isSelected, menuOpen, canDrag) {
 }
 
 /**
- * Render the restrained Root Workspace Overview header + "Continue Studying" shelf.
+ * Keep the root workspace clean so folders and documents appear immediately at the top.
  */
 function renderWorkspaceOverview() {
   const el = document.getElementById('workspaceOverview');
   if (!el) return;
-
-  const showOverview =
-    state.currentFolderId === null &&
-    !state.searchQuery.trim() &&
-    state.typeFilter === 'all' &&
-    !state.tagFilter &&
-    !state.e2eeLocked &&
-    state.items.some((i) => !i.deletedAt);
-
-  if (!showOverview) {
-    el.classList.add('hidden');
-    el.innerHTML = '';
-    return;
-  }
-
-  const active = state.items.filter((i) => !i.deletedAt);
-  const folderCount = active.filter((i) => i.type === ITEM_TYPES.FOLDER).length;
-  const noteCount = active.filter((i) => i.type === ITEM_TYPES.FILE).length;
-  const playlists = active.filter((i) => i.type === ITEM_TYPES.PLAYLIST);
-  const episodeCount = playlists.reduce((sum, p) => sum + (Array.isArray(p.episodes) ? p.episodes.length : 0), 0);
-
-  // Recent items the user actively opened (top 3)
-  const continueItems = active
-    .filter((i) => i.type !== ITEM_TYPES.FOLDER && Boolean(i.lastOpenedAt))
-    .sort((a, b) => (b.lastOpenedAt || 0) - (a.lastOpenedAt || 0))
-    .slice(0, 3);
-
-  const continueHtml = continueItems.length > 0
-    ? `
-      <div class="continue-shelf">
-        <span class="continue-shelf__title">Continue Studying</span>
-        <div class="continue-grid">
-          ${continueItems
-            .map((item) => {
-              const meta = getItemTypeMeta(item.type, item);
-              const safeId = escapeAttr(item.id);
-              const openAttr =
-                item.type === ITEM_TYPES.PLAYLIST
-                  ? `data-open-playlist="${safeId}"`
-                  : item.type === ITEM_TYPES.LINK
-                    ? `data-open-link="${escapeAttr(item.url || '')}"`
-                    : `data-open-file="${safeId}"`;
-              const parentFolder = item.parentId
-                ? state.items.find((f) => f.id === item.parentId && !f.deletedAt)
-                : null;
-              const prefix = parentFolder ? `${parentFolder.name} · ` : '';
-              const sub =
-                item.type === ITEM_TYPES.PLAYLIST
-                  ? `${prefix}${computePlaylistProgress(item).percent}% completed`
-                  : `${prefix}${meta.shortLabel}`;
-              return `
-                <button type="button" class="continue-card" ${openAttr}>
-                  <span class="continue-card__icon continue-card__icon--${meta.tone}">${icon(meta.icon, 'icon icon--sm')}</span>
-                  <div class="continue-card__body">
-                    <div class="continue-card__name">${escapeHtml(item.name)}</div>
-                    <div class="continue-card__meta">${escapeHtml(sub)} · ${escapeHtml(formatShortDate(item.lastOpenedAt))}</div>
-                  </div>
-                </button>
-              `;
-            })
-            .join('')}
-        </div>
-      </div>
-    `
-    : '';
-
-  el.classList.remove('hidden');
-  el.innerHTML = `
-    <div class="overview-header">
-      <div>
-        <h2 class="overview-heading">Academic Collections</h2>
-        <p class="overview-sub">Structured notes, interactive study sheets, and lecture series synchronized locally and in the cloud.</p>
-      </div>
-      <div class="overview-metrics">
-        <div class="metric-item"><span class="metric-item__val">${folderCount}</span><span class="metric-item__lbl">Folders</span></div>
-        <div class="metric-item"><span class="metric-item__val">${noteCount}</span><span class="metric-item__lbl">Notes</span></div>
-        <div class="metric-item"><span class="metric-item__val">${episodeCount}</span><span class="metric-item__lbl">Lectures</span></div>
-      </div>
-    </div>
-    ${continueHtml}
-  `;
+  el.classList.add('hidden');
+  el.innerHTML = '';
 }
 
 /**
@@ -563,23 +484,23 @@ export function renderGrid() {
     const emptyDesc = document.getElementById('emptyStateDesc');
     if (emptyTitle && emptyDesc) {
       if (state.e2eeLocked || state.manualVaultLocked) {
-        emptyTitle.textContent = 'Encrypted Vault Locked';
-        emptyDesc.textContent = 'Enter your vault passphrase to decrypt and display your workspace.';
+        emptyTitle.textContent = 'Workspace Locked';
+        emptyDesc.textContent = 'Enter your Sync Password to unlock your workspace.';
       } else if (isTrash) {
         emptyTitle.textContent = 'Trash is empty';
-        emptyDesc.textContent = 'Deleted items remain recoverable for 7 days before permanent removal.';
+        emptyDesc.textContent = 'Deleted items stay here for 7 days before being removed permanently.';
       } else if (isStarred) {
         emptyTitle.textContent = 'No starred items';
-        emptyDesc.textContent = 'Star any folder, note, video series, or link to pin it here for immediate access.';
+        emptyDesc.textContent = 'Star any folder, HTML file, or video series to pin it here.';
       } else if (isRecent) {
         emptyTitle.textContent = 'No recent activity yet';
-        emptyDesc.textContent = 'Notes and lecture series you open or edit appear here automatically.';
+        emptyDesc.textContent = 'HTML files and videos you open appear here automatically.';
       } else if (state.searchQuery.trim() || state.typeFilter !== 'all' || state.tagFilter) {
         emptyTitle.textContent = 'No matching items';
-        emptyDesc.textContent = 'Try adjusting your search keywords or clearing active type and tag filters.';
+        emptyDesc.textContent = 'Try a different search word or clear your filters.';
       } else {
-        emptyTitle.textContent = 'This collection is empty';
-        emptyDesc.innerHTML = 'Use <strong class="text-accent">+ New</strong> above or drop <code class="inline-code">.html</code> / <code class="inline-code">.md</code> files here.';
+        emptyTitle.textContent = 'This folder is empty';
+        emptyDesc.innerHTML = 'Use <strong class="text-accent">+ New</strong> above to add HTML, Videos, or a Folder — or drop <code class="inline-code">.html</code> files here.';
       }
     }
     return;

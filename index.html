@@ -15,8 +15,8 @@
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <title>Folio — Knowledge &amp; Lecture Vault</title>
-  <link rel="stylesheet" href="css/tokens.css?v=30" />
-  <link rel="stylesheet" href="css/app.css?v=30" />
+  <link rel="stylesheet" href="css/tokens.css?v=31" />
+  <link rel="stylesheet" href="css/app.css?v=31" />
 </head>
 <body>
 
@@ -30,21 +30,11 @@
         <div class="brand-logo" data-icon="folio-mark" data-icon-class="icon icon--md"></div>
         <div>
           <h1 class="brand-title">Folio</h1>
-          <span class="brand-subtitle">Knowledge &amp; Lecture Vault</span>
+          <span class="brand-subtitle">Study Archive</span>
         </div>
       </div>
       <button id="closeSidebarBtn" type="button" class="icon-btn-close mobile-only" aria-label="Close sidebar">
         <span data-icon="x" data-icon-class="icon"></span>
-      </button>
-    </div>
-
-    <div class="sidebar__quick-search">
-      <button id="openPaletteBtn" type="button" class="cmd-trigger-btn" aria-label="Open Command Palette">
-        <span class="cmd-trigger-btn__left">
-          <span data-icon="search" data-icon-class="icon icon--xs"></span>
-          <span>Quick jump &amp; actions...</span>
-        </span>
-        <span class="kbd">⌘K</span>
       </button>
     </div>
 
@@ -66,7 +56,7 @@
       </div>
       <div id="navTrash" class="tree-row" role="button" tabindex="0">
         <span class="nav-icon--crimson" data-icon="trash-2" data-icon-class="icon icon--sm"></span>
-        <span class="tree-label">Trash (7-Day)</span>
+        <span class="tree-label">Trash</span>
         <span id="trashItemsBadge" class="nav-badge">0</span>
       </div>
     </div>
@@ -127,7 +117,7 @@
             id="searchInput"
             type="text"
             autocomplete="off"
-            placeholder="Search notes, text, videos..."
+            placeholder="Search folders, HTML, videos..."
             aria-label="Search workspace"
             class="search-box__input"
           />
@@ -136,33 +126,7 @@
           </button>
         </div>
 
-        <!-- Focus Timer -->
-        <div class="timer-wrap hide-sm">
-          <button id="focusTimerBtn" type="button" class="timer-pill" title="Focus Study Timer" aria-label="Toggle Focus Timer">
-            <span data-icon="timer" data-icon-class="icon icon--xs"></span>
-            <span id="timerPillText">25:00</span>
-          </button>
-          <div id="timerPopover" class="timer-popover hidden" role="dialog" aria-label="Focus Timer">
-            <div class="timer-popover__head">
-              <span id="timerModeLabel">Focus Session</span>
-              <button id="closeTimerPopoverBtn" type="button" class="icon-btn-sm" aria-label="Close timer">
-                <span data-icon="x" data-icon-class="icon icon--xs"></span>
-              </button>
-            </div>
-            <div id="timerDisplayBig" class="timer-display">25:00</div>
-            <div class="timer-presets">
-              <button type="button" data-timer-preset="25" class="timer-preset-btn is-active">25m Focus</button>
-              <button type="button" data-timer-preset="50" class="timer-preset-btn">50m Deep</button>
-              <button type="button" data-timer-preset="5" class="timer-preset-btn">5m Break</button>
-            </div>
-            <div class="timer-actions">
-              <button id="timerStartPauseBtn" type="button" class="btn btn--primary btn--sm btn--flex">Start</button>
-              <button id="timerResetBtn" type="button" class="btn btn--ghost btn--sm">Reset</button>
-            </div>
-          </div>
-        </div>
-
-        <button id="themeToggleBtn" type="button" title="Switch Theme (Obsidian / Alabaster)" aria-label="Switch Theme" class="tool-btn tool-btn--icon">
+        <button id="themeToggleBtn" type="button" title="Switch Theme" aria-label="Switch Theme" class="tool-btn tool-btn--icon">
           <span id="themeToggleIcon" data-icon="sun" data-icon-class="icon icon--sm"></span>
         </button>
 
@@ -175,49 +139,35 @@
           </button>
         </div>
 
-        <button id="selectModeBtn" type="button" title="Multi-Select Mode" aria-pressed="false" class="tool-btn">
+        <button id="selectModeBtn" type="button" title="Select Multiple" aria-pressed="false" class="tool-btn">
           <span data-icon="check-square" data-icon-class="icon icon--xs"></span>
           <span class="hide-sm">Select</span>
         </button>
 
-        <button id="manualSyncBtn" type="button" title="Synchronize Now" aria-label="Synchronize Now" class="tool-btn tool-btn--icon">
+        <button id="manualSyncBtn" type="button" title="Sync Now" aria-label="Sync Now" class="tool-btn tool-btn--icon">
           <span data-icon="refresh-cw" data-icon-class="icon icon--xs"></span>
         </button>
 
-        <!-- Primary Executive "+ New" Action Menu (Desktop) -->
+        <!-- Primary "+ New" Menu (HTML, Videos, Folder) -->
         <div class="create-menu-wrap hide-sm">
           <button id="topbarCreateBtn" type="button" class="create-primary-btn" aria-haspopup="menu" aria-expanded="false">
             <span data-icon="plus" data-icon-class="icon icon--xs"></span>
             <span>New</span>
           </button>
           <div id="topbarCreateMenu" class="create-dropdown hidden" role="menu">
-            <button type="button" role="menuitem" data-create-action="markdown" class="create-dropdown__item">
-              <span class="tree-leaf-icon--cobalt" data-icon="file-text" data-icon-class="icon icon--sm"></span>
-              <span>Study Note<span class="create-dropdown__sub">Markdown editor &amp; templates</span></span>
-            </button>
             <button type="button" role="menuitem" data-create-action="html" class="create-dropdown__item">
               <span class="tree-leaf-icon--cobalt" data-icon="file-code-2" data-icon-class="icon icon--sm"></span>
-              <span>HTML Document<span class="create-dropdown__sub">Interactive code or .html import</span></span>
+              <span>HTML<span class="create-dropdown__sub">Paste code or import .html file</span></span>
             </button>
             <button type="button" role="menuitem" data-create-action="playlist" class="create-dropdown__item">
               <span class="tree-leaf-icon--amethyst" data-icon="play-circle" data-icon-class="icon icon--sm"></span>
-              <span>Video Series<span class="create-dropdown__sub">Ordered lecture playlist</span></span>
+              <span>Videos<span class="create-dropdown__sub">Create a video series</span></span>
             </button>
-            <button type="button" role="menuitem" data-create-action="link" class="create-dropdown__item">
-              <span class="tree-leaf-icon--sage" data-icon="external-link" data-icon-class="icon icon--sm"></span>
-              <span>Reference Link<span class="create-dropdown__sub">External academic resource</span></span>
-            </button>
-            <div class="create-dropdown__sep"></div>
             <button type="button" role="menuitem" data-create-action="folder" class="create-dropdown__item">
               <span class="tree-leaf-icon--accent" data-icon="folder-plus" data-icon-class="icon icon--sm"></span>
-              <span>Collection Folder<span class="create-dropdown__sub">Color-coded course dossier</span></span>
-            </button>
-            <button type="button" role="menuitem" data-create-action="import-files" class="create-dropdown__item">
-              <span class="nav-icon--muted" data-icon="upload" data-icon-class="icon icon--sm"></span>
-              <span>Import Files<span class="create-dropdown__sub">.html, .md, or .txt from disk</span></span>
+              <span>Folder<span class="create-dropdown__sub">Organize courses &amp; lessons</span></span>
             </button>
           </div>
-          <input type="file" id="quickImportFilesInput" accept=".html,.htm,.md,.markdown,.txt,text/html,text/markdown,text/plain" multiple class="hidden" />
         </div>
       </div>
     </header>
@@ -246,9 +196,8 @@
       <div id="filterChipBar" class="filter-strip" role="group" aria-label="Filter items by type">
         <button type="button" class="filter-chip is-active" data-type-filter="all" aria-pressed="true">All</button>
         <button type="button" class="filter-chip" data-type-filter="folder" aria-pressed="false">Folders</button>
-        <button type="button" class="filter-chip" data-type-filter="file" aria-pressed="false">Notes</button>
-        <button type="button" class="filter-chip" data-type-filter="playlist" aria-pressed="false">Video Series</button>
-        <button type="button" class="filter-chip" data-type-filter="link" aria-pressed="false">Links</button>
+        <button type="button" class="filter-chip" data-type-filter="file" aria-pressed="false">HTML</button>
+        <button type="button" class="filter-chip" data-type-filter="playlist" aria-pressed="false">Videos</button>
       </div>
       <div class="toolbar-controls">
         <select id="sortModeSelect" class="sort-select" aria-label="Sort items">
@@ -270,7 +219,7 @@
       <div id="emptyState" class="empty-state hidden">
         <div class="empty-state__orb" data-icon="folder-open" data-icon-class="icon icon--lg"></div>
         <h2 id="emptyStateTitle">This folder is empty</h2>
-        <p id="emptyStateDesc">Create a new study note, folder, or video series, or drop <code class="inline-code">.html</code> / <code class="inline-code">.md</code> files here.</p>
+        <p id="emptyStateDesc">Use <strong class="text-accent">+ New</strong> above to add HTML, Videos, or a Folder — or drop <code class="inline-code">.html</code> files here.</p>
       </div>
 
       <div id="itemsGrid" class="items-grid"></div>
@@ -280,19 +229,15 @@
     <div class="fab-wrap">
       <div id="fabMenu" class="fab-menu hidden" role="menu">
         <button id="fabNewPlaylistBtn" type="button" role="menuitem" class="fab-option">
-          <span>Video Series</span>
+          <span>Videos</span>
           <span class="fab-option__icon fab-option__icon--amethyst" data-icon="play-circle" data-icon-class="icon icon--sm"></span>
         </button>
-        <button id="fabNewLinkBtn" type="button" role="menuitem" class="fab-option">
-          <span>Reference Link</span>
-          <span class="fab-option__icon fab-option__icon--sage" data-icon="external-link" data-icon-class="icon icon--sm"></span>
-        </button>
         <button id="fabNewFileBtn" type="button" role="menuitem" class="fab-option">
-          <span>Study Note</span>
-          <span class="fab-option__icon fab-option__icon--cobalt" data-icon="file-text" data-icon-class="icon icon--sm"></span>
+          <span>HTML</span>
+          <span class="fab-option__icon fab-option__icon--cobalt" data-icon="file-code-2" data-icon-class="icon icon--sm"></span>
         </button>
         <button id="fabNewFolderBtn" type="button" role="menuitem" class="fab-option">
-          <span>New Folder</span>
+          <span>Folder</span>
           <span class="fab-option__icon fab-option__icon--accent" data-icon="folder-plus" data-icon-class="icon icon--sm"></span>
         </button>
       </div>
@@ -307,7 +252,7 @@
   <div id="folderModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="folderModalTitle" aria-hidden="true">
     <div class="modal-card">
       <div class="modal-header">
-        <h3 id="folderModalTitle" class="modal-title">New Collection Folder</h3>
+        <h3 id="folderModalTitle" class="modal-title">New Folder</h3>
         <button id="closeFolderModalBtn" type="button" class="icon-btn-close" aria-label="Close modal">
           <span data-icon="x" data-icon-class="icon"></span>
         </button>
@@ -317,27 +262,22 @@
         <div class="folder-preview-strip">
           <div id="folderLivePreview" class="folder-mini-preview">
             <div id="folderLiveEmblem" class="sn-folder-emblem"></div>
-            <span id="folderLiveTitle" class="folder-mini-preview__title">New Collection</span>
+            <span id="folderLiveTitle" class="folder-mini-preview__title">New Folder</span>
           </div>
         </div>
 
         <div>
           <label for="folderNameInput" class="field-label">Folder Name</label>
-          <input id="folderNameInput" type="text" required maxlength="160" placeholder="e.g., Linear Algebra, Databases, Algorithms" class="text-input" />
+          <input id="folderNameInput" type="text" required maxlength="160" placeholder="e.g., Mathe 3, GDI, Databases" class="text-input" />
         </div>
 
         <div>
-          <label for="folderTagsInput" class="field-label">Tags (Optional, comma-separated)</label>
-          <input id="folderTagsInput" type="text" maxlength="200" placeholder="e.g., Semester 3, Exam, Core" class="text-input" />
-        </div>
-
-        <div>
-          <span class="field-label">Archival Accent Color</span>
+          <span class="field-label">Color</span>
           <div id="colorPickerGrid" class="color-picker-grid"></div>
         </div>
 
         <div>
-          <span class="field-label">Discipline Emblem (Optional)</span>
+          <span class="field-label">Icon (Optional)</span>
           <div id="iconPickerGrid" class="icon-picker-grid"></div>
         </div>
 
@@ -349,13 +289,13 @@
     </div>
   </div>
 
-  <!-- MODAL 2: Dual-Mode Note Studio (Markdown Study Note + Interactive HTML) -->
+  <!-- MODAL 2: HTML Document Editor (also supports editing existing Markdown notes) -->
   <div id="fileModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="fileModalTitle" aria-hidden="true">
     <div class="modal-card modal-card--studio">
       <div class="modal-header">
         <div>
-          <h3 id="fileModalTitle" class="modal-title">Note Studio</h3>
-          <p id="fileModalSubtitle" class="modal-subtitle">Write structured Markdown notes with live preview or author interactive HTML documents.</p>
+          <h3 id="fileModalTitle" class="modal-title">New HTML Document</h3>
+          <p id="fileModalSubtitle" class="modal-subtitle">Paste HTML code or import an .html file from your device.</p>
         </div>
         <button id="closeFileModalBtn" type="button" class="icon-btn-close" aria-label="Close modal">
           <span data-icon="x" data-icon-class="icon"></span>
@@ -365,23 +305,28 @@
       <form id="fileForm" class="form-stack">
         <div class="file-meta-bar">
           <input id="fileTitleOverrideInput" type="text" maxlength="200" placeholder="Document title (auto-detected if left blank)" class="text-input" />
-          <input id="fileTagsInput" type="text" maxlength="200" placeholder="Tags (comma-separated)" class="text-input" />
         </div>
 
         <div class="studio-bar">
-          <div class="seg-tabs" role="tablist" aria-label="Editor format">
-            <button id="fileModeMarkdownBtn" type="button" role="tab" class="seg-tab is-active">
+          <div id="fileModeTabs" class="seg-tabs hidden" role="tablist" aria-label="Editor format">
+            <button id="fileModeMarkdownBtn" type="button" role="tab" class="seg-tab">
               <span data-icon="file-text" data-icon-class="icon icon--xs"></span>
-              <span>Markdown Note</span>
+              <span>Markdown</span>
             </button>
-            <button id="fileModeHtmlBtn" type="button" role="tab" class="seg-tab">
+            <button id="fileModeHtmlBtn" type="button" role="tab" class="seg-tab is-active">
               <span data-icon="code-2" data-icon-class="icon icon--xs"></span>
-              <span>Raw HTML</span>
+              <span>HTML</span>
             </button>
           </div>
 
+          <div class="seg-tabs" role="tablist" aria-label="Editor layout">
+            <button id="fileTabCodeBtn" type="button" role="tab" class="seg-tab is-active">Code</button>
+            <button id="fileTabSplitBtn" type="button" role="tab" class="seg-tab hidden">Split</button>
+            <button id="fileTabPreviewBtn" type="button" role="tab" class="seg-tab">Preview</button>
+          </div>
+
           <div class="bulk-bar__group">
-            <select id="noteTemplateSelect" class="sort-select" aria-label="Insert starter template">
+            <select id="noteTemplateSelect" class="sort-select hidden" aria-label="Insert starter template">
               <option value="">Insert Template...</option>
               <option value="blank">Blank Study Note</option>
               <option value="cornell">Cornell Lecture Notes</option>
@@ -389,22 +334,16 @@
               <option value="study-plan">Weekly Study Plan</option>
             </select>
 
-            <div class="seg-tabs" role="tablist" aria-label="Editor layout">
-              <button id="fileTabCodeBtn" type="button" role="tab" class="seg-tab">Write</button>
-              <button id="fileTabSplitBtn" type="button" role="tab" class="seg-tab is-active">Split</button>
-              <button id="fileTabPreviewBtn" type="button" role="tab" class="seg-tab">Preview</button>
-            </div>
-
             <input type="file" id="importHtmlFileInput" accept=".html,.htm,.md,.markdown,.txt,text/html,text/markdown,text/plain" class="hidden" />
             <button id="importHtmlFileBtn" type="button" class="btn btn--ghost btn--xs">
               <span data-icon="upload" data-icon-class="icon icon--xs"></span>
-              <span>Import File</span>
+              <span>Import .html</span>
             </button>
           </div>
         </div>
 
-        <!-- Markdown Quick Formatting Toolbar -->
-        <div id="mdFormatBar" class="md-format-bar" role="toolbar" aria-label="Markdown formatting">
+        <!-- Markdown Quick Formatting Toolbar (shown only when editing legacy Markdown notes) -->
+        <div id="mdFormatBar" class="md-format-bar hidden" role="toolbar" aria-label="Markdown formatting">
           <button type="button" data-md-insert="h2" class="md-tool-btn" title="Heading 2">H2</button>
           <button type="button" data-md-insert="h3" class="md-tool-btn" title="Heading 3">H3</button>
           <span class="md-tool-sep"></span>
@@ -419,27 +358,27 @@
           <button type="button" data-md-insert="codeblock" class="md-tool-btn" title="Code Block">```</button>
         </div>
 
-        <div id="studioWorkspace" class="studio-workspace is-split">
+        <div id="studioWorkspace" class="studio-workspace">
           <textarea
             id="htmlCodeInput"
-            placeholder="# Lecture Title&#10;&#10;Write structured study notes with headings, checklists, callouts, tables, and formulas..."
+            placeholder="Paste your HTML code here, or click Import .html above..."
             class="code-textarea"
           ></textarea>
 
           <iframe
             id="fileLivePreviewIframe"
-            class="file-preview-iframe"
+            class="file-preview-iframe hidden"
             sandbox=""
             referrerpolicy="no-referrer"
-            title="Note Live Preview"
+            title="HTML Preview"
           ></iframe>
         </div>
 
         <div class="modal-footer modal-footer--split">
-          <span class="field-hint">Detected title: <strong id="detectedTitleBadge">Untitled Note</strong></span>
+          <span class="field-hint">Detected title: <strong id="detectedTitleBadge">Untitled HTML Note</strong></span>
           <div class="bulk-bar__group">
             <button type="button" id="cancelFileBtn" class="btn btn--ghost">Cancel</button>
-            <button type="submit" class="btn btn--primary">Save Document</button>
+            <button type="submit" class="btn btn--primary">Save HTML</button>
           </div>
         </div>
       </form>
@@ -481,269 +420,239 @@
     </div>
   </div>
 
-  <!-- MODAL 4: 4-Tab Executive Workspace Settings Center -->
+  <!-- MODAL 4: Simple, Human-Friendly Sync & Backup Settings -->
   <div id="cloudModal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="cloudModalTitle" aria-hidden="true">
     <div class="modal-card modal-card--settings">
       <div class="settings-head">
         <div class="modal-header__title-wrap">
-          <span class="nav-icon--accent" data-icon="sliders" data-icon-class="icon icon--sm"></span>
-          <h3 id="cloudModalTitle" class="modal-title">Workspace Settings &amp; Vault</h3>
+          <span class="nav-icon--accent" data-icon="cloud" data-icon-class="icon icon--sm"></span>
+          <h3 id="cloudModalTitle" class="modal-title">Sync &amp; Backup</h3>
         </div>
         <button id="closeCloudModalBtn" type="button" class="icon-btn-close" aria-label="Close settings">
           <span data-icon="x" data-icon-class="icon"></span>
         </button>
       </div>
 
-      <div id="settingsTabBar" class="settings-tabs" role="tablist">
-        <button type="button" role="tab" data-settings-tab="sync" class="settings-tab is-active">
-          <span data-icon="cloud" data-icon-class="icon icon--xs"></span>
-          <span>Cloud Sync</span>
-        </button>
-        <button type="button" role="tab" data-settings-tab="security" class="settings-tab">
-          <span data-icon="shield-check" data-icon-class="icon icon--xs"></span>
-          <span>Security &amp; Vault</span>
-        </button>
-        <button type="button" role="tab" data-settings-tab="storage" class="settings-tab">
-          <span data-icon="hard-drive" data-icon-class="icon icon--xs"></span>
-          <span>Media &amp; Storage</span>
-        </button>
-        <button type="button" role="tab" data-settings-tab="backup" class="settings-tab">
-          <span data-icon="download" data-icon-class="icon icon--xs"></span>
-          <span>Backup &amp; Data</span>
-        </button>
-      </div>
-
       <form id="cloudForm">
-        <!-- TAB 1: CLOUD SYNC & HEALTH -->
-        <div id="settingsPaneSync" class="settings-body">
-          <div>
-            <span class="field-label">Cloud Sync Provider</span>
-            <div id="syncProviderGrid" class="provider-grid">
-              <button type="button" data-pick-provider="cloud" class="provider-card is-selected">
-                <span class="nav-icon--accent" data-icon="activity" data-icon-class="icon icon--sm"></span>
-                <div>
-                  <div class="provider-card__title">Folio Cloud</div>
-                  <div class="provider-card__desc">Zero-setup permanent sync · GZIP compressed</div>
-                </div>
-              </button>
-              <button type="button" data-pick-provider="github" class="provider-card">
-                <span class="nav-icon--cobalt" data-icon="git-branch" data-icon-class="icon icon--sm"></span>
-                <div>
-                  <div class="provider-card__title">GitHub Private Gist</div>
-                  <div class="provider-card__desc">Permanent, versioned, zero-expiry storage</div>
-                </div>
-              </button>
-              <button type="button" data-pick-provider="firebase" class="provider-card">
-                <span class="tree-leaf-icon--amethyst" data-icon="database" data-icon-class="icon icon--sm"></span>
-                <div>
-                  <div class="provider-card__title">Firebase Realtime DB</div>
-                  <div class="provider-card__desc">Authenticated JSON cloud database</div>
-                </div>
-              </button>
-              <button type="button" data-pick-provider="custom" class="provider-card">
-                <span class="tree-leaf-icon--sage" data-icon="server" data-icon-class="icon icon--sm"></span>
-                <div>
-                  <div class="provider-card__title">Custom HTTPS REST</div>
-                  <div class="provider-card__desc">Self-hosted Worker / S3 / Bearer endpoint</div>
-                </div>
-              </button>
+        <div class="settings-body">
+          <!-- 1. Live Sync Status -->
+          <div class="sync-status-card">
+            <div class="sync-status-card__info">
+              <span id="modalSyncDot" class="status-dot status-dot--online"></span>
+              <div>
+                <div id="modalSyncStatusTitle" class="sync-status-card__title">Synced</div>
+                <div id="modalSyncStatusSub" class="sync-status-card__sub">Your folders, HTML notes, and videos sync automatically.</div>
+              </div>
             </div>
+            <button type="button" id="modalSyncNowBtn" class="btn btn--ghost btn--xs">
+              <span data-icon="refresh-cw" data-icon-class="icon icon--xs"></span>
+              <span>Sync Now</span>
+            </button>
           </div>
 
-          <div>
-            <label for="syncKeyInput" class="field-label">Workspace Room Key</label>
+          <!-- 2. Sync Code (Connect Your Devices) -->
+          <div class="simple-section">
+            <label for="syncKeyInput" class="field-label">Your Sync Code</label>
+            <p class="simple-desc">Use the same Sync Code on your phone, tablet, or computer to stay in sync.</p>
             <div class="input-row">
-              <input id="syncKeyInput" type="text" required placeholder="Private room key" class="text-input" />
-              <button type="button" id="generateSyncKeyBtn" class="btn btn--ghost btn--sm" title="Generate 128-bit CSPRNG key">
-                <span data-icon="key-round" data-icon-class="icon icon--xs"></span>
-                <span>Generate</span>
+              <input id="syncKeyInput" type="password" required autocomplete="off" placeholder="Enter your sync code" class="text-input" />
+              <button type="button" id="toggleSyncKeyVisBtn" class="btn btn--ghost btn--sm" aria-label="Show or hide Sync Code">
+                <span data-icon="eye" data-icon-class="icon icon--xs"></span>
+                <span id="toggleSyncKeyVisLabel">Show</span>
               </button>
-            </div>
-            <p class="field-hint">Switching rooms safely saves your current workspace locally and pulls the target room without overwriting it.</p>
-          </div>
-
-          <!-- Provider-specific configuration panels -->
-          <div id="providerFieldsGithub" class="form-stack hidden">
-            <div class="grid-2">
-              <div>
-                <label for="githubTokenInput" class="field-label">GitHub Personal Access Token</label>
-                <input id="githubTokenInput" type="password" autocomplete="off" placeholder="ghp_... (gist scope)" class="text-input" />
-              </div>
-              <div>
-                <label for="githubGistIdInput" class="field-label">Gist ID (Blank = Auto-Create)</label>
-                <input id="githubGistIdInput" type="text" autocomplete="off" placeholder="Auto-generated on first sync" class="text-input" />
-              </div>
-            </div>
-            <p class="field-hint">Creates a private Secret Gist on your GitHub account. Permanent storage with zero 3-hour expiration.</p>
-          </div>
-
-          <div id="providerFieldsFirebase" class="form-stack hidden">
-            <div class="grid-2">
-              <div>
-                <label for="firebaseUrlInput" class="field-label">Firebase Realtime DB URL</label>
-                <input id="firebaseUrlInput" type="url" placeholder="https://your-app-default-rtdb.firebaseio.com" class="text-input" />
-              </div>
-              <div>
-                <label for="firebaseAuthInput" class="field-label">Auth Token / Secret (Recommended)</label>
-                <input id="firebaseAuthInput" type="password" autocomplete="off" placeholder="Database secret or ID token" class="text-input" />
-              </div>
-            </div>
-          </div>
-
-          <div id="providerFieldsCustom" class="form-stack hidden">
-            <div class="grid-2">
-              <div>
-                <label for="customSyncUrlInput" class="field-label">HTTPS Sync Endpoint (GET/PUT JSON)</label>
-                <input id="customSyncUrlInput" type="url" placeholder="https://sync.yourdomain.com/vault" class="text-input" />
-              </div>
-              <div>
-                <label for="customSyncTokenInput" class="field-label">Bearer Token (Optional)</label>
-                <input id="customSyncTokenInput" type="password" autocomplete="off" placeholder="Authorization bearer token" class="text-input" />
-              </div>
-            </div>
-          </div>
-
-          <!-- Live Sync Health Diagnostics -->
-          <div class="health-box">
-            <div class="health-row">
-              <span class="health-label">Sync Health &amp; Telemetry</span>
-              <span id="syncHealthStatusVal" class="health-val">Checking...</span>
-            </div>
-            <div class="health-row">
-              <span class="health-label">Last Synchronized</span>
-              <span id="syncHealthLastVal" class="health-val">—</span>
-            </div>
-            <div class="health-row">
-              <span class="health-label">Relay / Persistence Window</span>
-              <span id="syncHealthExpiryVal" class="health-val">—</span>
-            </div>
-            <div class="health-row">
-              <span class="health-label">Pending Local Changes</span>
-              <span id="syncHealthPendingVal" class="health-val">0</span>
-            </div>
-            <div class="bulk-bar__group">
-              <button type="button" id="forcePushSyncBtn" class="btn btn--ghost btn--xs">
-                <span data-icon="upload" data-icon-class="icon icon--xs"></span>
-                <span>Push Local Snapshot Now</span>
-              </button>
-              <button type="button" id="copyShareUrlBtn" class="btn btn--ghost btn--xs">
+              <button type="button" id="copyShareUrlBtn" class="btn btn--ghost btn--sm" title="Copy a link to open this workspace on another device">
                 <span data-icon="copy" data-icon-class="icon icon--xs"></span>
-                <span>Copy Room Link (#sync=)</span>
+                <span>Copy Link</span>
               </button>
             </div>
-            <div id="syncTelemetryLog" class="sync-log-list"></div>
+            <div id="syncPrivacyNotice" class="privacy-notice privacy-notice--info">
+              <span id="syncPrivacyIcon" data-icon="shield" data-icon-class="icon icon--xs"></span>
+              <span id="syncPrivacyText">Checking privacy status...</span>
+            </div>
           </div>
-        </div>
 
-        <!-- TAB 2: SECURITY & ZERO-KNOWLEDGE VAULT -->
-        <div id="settingsPaneSecurity" class="settings-body hidden">
-          <div>
-            <label for="e2eePassphraseInput" class="field-label">End-to-End Encryption Passphrase (AES-256-GCM + AAD)</label>
-            <input id="e2eePassphraseInput" type="password" autocomplete="new-password" placeholder="Leave blank for standard sync, or enter vault passphrase..." class="text-input" />
+          <!-- 3. Optional Password Protection -->
+          <div class="simple-section">
+            <div class="simple-section__head">
+              <label for="e2eePassphraseInput" class="field-label" style="margin:0;">Sync Password (Optional)</label>
+              <span id="e2eeStrengthLabel" class="strength-label">Off</span>
+            </div>
+            <p class="simple-desc">Add a password to lock and encrypt your notes before they leave your device. Leave blank for standard sync.</p>
+            <div class="input-row">
+              <input id="e2eePassphraseInput" type="password" autocomplete="new-password" placeholder="Leave blank for no password..." class="text-input" />
+              <button type="button" id="lockVaultNowBtn" class="btn btn--ghost btn--sm hidden">
+                <span data-icon="lock" data-icon-class="icon icon--xs"></span>
+                <span>Lock</span>
+              </button>
+            </div>
             <div class="strength-row">
               <div id="e2eeStrengthMeter" class="strength-bar strength-bar--none"></div>
-              <span id="e2eeStrengthLabel" class="strength-label">Disabled (Standard Sync)</span>
             </div>
-            <p class="field-hint">Encrypts your workspace locally with PBKDF2-SHA256 (310,000 iterations) + AES-256-GCM bound to room metadata via AAD before transmission.</p>
+            <label class="checkbox-row">
+              <input id="e2eeRememberCheck" type="checkbox" />
+              <span>Remember password on this device</span>
+            </label>
           </div>
 
-          <label class="checkbox-row">
-            <input id="e2eeRememberCheck" type="checkbox" />
-            <span>Remember on this device using a non-extractable IndexedDB hardware-bound CryptoKey (zero plaintext in localStorage)</span>
-          </label>
-
-          <div class="grid-2">
-            <div>
-              <label for="autoLockSelect" class="field-label">Idle Auto-Lock Timeout</label>
-              <select id="autoLockSelect" class="text-input">
-                <option value="0">Disabled</option>
-                <option value="5">Lock after 5 minutes</option>
-                <option value="15">Lock after 15 minutes</option>
-                <option value="30">Lock after 30 minutes</option>
-              </select>
-            </div>
-            <div style="display:flex;align-items:flex-end;">
-              <button type="button" id="lockVaultNowBtn" class="btn btn--ghost btn--flex">
-                <span data-icon="lock" data-icon-class="icon icon--xs"></span>
-                <span>Lock Vault Now</span>
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <span class="field-label">Live Security Posture Audit</span>
-            <div id="securityPostureList" class="posture-list"></div>
-          </div>
-        </div>
-
-        <!-- TAB 3: MEDIA & LOCAL STORAGE -->
-        <div id="settingsPaneStorage" class="settings-body hidden">
-          <div class="health-box">
-            <div class="health-row">
-              <span class="health-label">Local IndexedDB Storage</span>
-              <span id="storageDiagnostics" class="health-val">Checking storage...</span>
-            </div>
-            <div class="storage-bar-track">
-              <div id="storageQuotaBar" class="storage-bar-fill" style="width: 0%"></div>
-            </div>
-            <div class="bulk-bar__group">
-              <button type="button" id="runBlobGcBtn" class="btn btn--ghost btn--xs">
-                <span data-icon="trash-2" data-icon-class="icon icon--xs"></span>
-                <span>Clean Orphaned Local Videos</span>
-              </button>
-            </div>
-          </div>
-
-          <div>
-            <span class="field-label">Google Drive Video Upload Bridge (Optional)</span>
-            <div class="grid-2">
-              <div>
-                <label for="gdriveUrlInput" class="field-label">Apps Script Web App URL</label>
-                <input id="gdriveUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="text-input" />
-              </div>
-              <div>
-                <label for="gdriveSecretInput" class="field-label">Upload Secret</label>
-                <input id="gdriveSecretInput" type="password" autocomplete="off" placeholder="Apps Script secret" class="text-input" />
-              </div>
-            </div>
-            <p class="field-hint">Uploads multi-video batches with 3× parallel concurrency (up to 35 MB per file) to an isolated Drive folder.</p>
-          </div>
-        </div>
-
-        <!-- TAB 4: BACKUP, EXPORT & SHORTCUTS -->
-        <div id="settingsPaneBackup" class="settings-body hidden">
-          <div class="health-box">
-            <span class="field-label">Portable &amp; Encrypted Workspace Backups</span>
-            <p class="field-hint" style="margin-top:0;">Export your complete archive at any time. Encrypted backups use AES-256-GCM and require your backup password to restore.</p>
+          <!-- 4. Backup & Restore -->
+          <div class="simple-section">
+            <span class="field-label">Backup</span>
+            <p class="simple-desc">Download a safe copy of all your folders and notes to your device, or restore from a backup file.</p>
             <div class="grid-2">
               <button type="button" id="exportBackupBtn" class="btn btn--ghost btn--sm">
                 <span data-icon="download" data-icon-class="icon icon--xs"></span>
-                <span>Export JSON Backup</span>
+                <span>Download Backup</span>
               </button>
-              <button type="button" id="exportEncryptedBackupBtn" class="btn btn--primary btn--sm">
-                <span data-icon="lock" data-icon-class="icon icon--xs"></span>
-                <span>Export Encrypted Backup</span>
+              <button type="button" id="importBackupBtn" class="btn btn--ghost btn--sm">
+                <span data-icon="upload" data-icon-class="icon icon--xs"></span>
+                <span>Restore Backup</span>
               </button>
             </div>
-            <button type="button" id="importBackupBtn" class="btn btn--ghost btn--sm">
-              <span data-icon="upload" data-icon-class="icon icon--xs"></span>
-              <span>Import Standard or Encrypted Backup</span>
-            </button>
             <input type="file" id="importBackupInput" accept="application/json,.json" class="hidden" />
           </div>
 
-          <div class="health-box">
-            <span class="field-label">Keyboard Shortcuts</span>
-            <div class="health-row"><span class="health-label">Command Palette &amp; Full-Text Search</span><span class="kbd">⌘K / Ctrl+K</span></div>
-            <div class="health-row"><span class="health-label">Focus Toolbar Search</span><span class="kbd">/</span></div>
-            <div class="health-row"><span class="health-label">Video Player: Prev / Next Episode</span><span class="kbd">Alt+← / Alt+→</span></div>
-            <div class="health-row"><span class="health-label">Video Player: Play/Pause · Seek ±10s · Bookmark</span><span class="kbd">Space · ←/→ · B</span></div>
-            <div class="health-row"><span class="health-label">Close Modal / Viewer / Selection</span><span class="kbd">Esc</span></div>
-          </div>
+          <!-- 5. Collapsed Advanced Options (hidden by default so UI stays calm and simple) -->
+          <details id="advancedSyncDetails" class="advanced-section">
+            <summary class="advanced-section__summary">
+              <span>Advanced Options</span>
+              <span data-icon="chevron-down" data-icon-class="icon icon--xs"></span>
+            </summary>
+
+            <div class="advanced-section__body">
+              <div>
+                <span class="field-label">Cloud Storage Provider</span>
+                <div id="syncProviderGrid" class="provider-grid">
+                  <button type="button" data-pick-provider="cloud" class="provider-card is-selected">
+                    <span class="nav-icon--accent" data-icon="cloud" data-icon-class="icon icon--sm"></span>
+                    <div>
+                      <div class="provider-card__title">Built-in Cloud</div>
+                      <div class="provider-card__desc">Works automatically, no account needed</div>
+                    </div>
+                  </button>
+                  <button type="button" data-pick-provider="github" class="provider-card">
+                    <span class="nav-icon--cobalt" data-icon="git-branch" data-icon-class="icon icon--sm"></span>
+                    <div>
+                      <div class="provider-card__title">GitHub Private Gist</div>
+                      <div class="provider-card__desc">Store privately in your GitHub account</div>
+                    </div>
+                  </button>
+                  <button type="button" data-pick-provider="firebase" class="provider-card">
+                    <span class="tree-leaf-icon--amethyst" data-icon="database" data-icon-class="icon icon--sm"></span>
+                    <div>
+                      <div class="provider-card__title">Firebase Database</div>
+                      <div class="provider-card__desc">Your own Firebase Realtime DB</div>
+                    </div>
+                  </button>
+                  <button type="button" data-pick-provider="custom" class="provider-card">
+                    <span class="tree-leaf-icon--sage" data-icon="server" data-icon-class="icon icon--sm"></span>
+                    <div>
+                      <div class="provider-card__title">Custom Server</div>
+                      <div class="provider-card__desc">Your own HTTPS sync URL</div>
+                    </div>
+                  </button>
+                </div>
+              </div>
+
+              <div id="providerFieldsGithub" class="form-stack hidden">
+                <div class="grid-2">
+                  <div>
+                    <label for="githubTokenInput" class="field-label">GitHub Token (gist permission)</label>
+                    <input id="githubTokenInput" type="password" autocomplete="off" placeholder="ghp_..." class="text-input" />
+                  </div>
+                  <div>
+                    <label for="githubGistIdInput" class="field-label">Gist ID (Blank = Auto-Create)</label>
+                    <input id="githubGistIdInput" type="text" autocomplete="off" placeholder="Auto-generated on first sync" class="text-input" />
+                  </div>
+                </div>
+              </div>
+
+              <div id="providerFieldsFirebase" class="form-stack hidden">
+                <div class="grid-2">
+                  <div>
+                    <label for="firebaseUrlInput" class="field-label">Firebase URL</label>
+                    <input id="firebaseUrlInput" type="url" placeholder="https://your-app-default-rtdb.firebaseio.com" class="text-input" />
+                  </div>
+                  <div>
+                    <label for="firebaseAuthInput" class="field-label">Auth Token (Optional)</label>
+                    <input id="firebaseAuthInput" type="password" autocomplete="off" placeholder="Database secret or token" class="text-input" />
+                  </div>
+                </div>
+              </div>
+
+              <div id="providerFieldsCustom" class="form-stack hidden">
+                <div class="grid-2">
+                  <div>
+                    <label for="customSyncUrlInput" class="field-label">Server Sync URL</label>
+                    <input id="customSyncUrlInput" type="url" placeholder="https://sync.yourdomain.com/vault" class="text-input" />
+                  </div>
+                  <div>
+                    <label for="customSyncTokenInput" class="field-label">Access Token (Optional)</label>
+                    <input id="customSyncTokenInput" type="password" autocomplete="off" placeholder="Bearer token" class="text-input" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="grid-2">
+                <div>
+                  <label for="autoLockSelect" class="field-label">Auto-Lock When Idle</label>
+                  <select id="autoLockSelect" class="text-input">
+                    <option value="0">Off</option>
+                    <option value="5">After 5 minutes</option>
+                    <option value="15">After 15 minutes</option>
+                    <option value="30">After 30 minutes</option>
+                  </select>
+                </div>
+                <div style="display:flex;align-items:flex-end;">
+                  <button type="button" id="generateSyncKeyBtn" class="btn btn--ghost btn--sm btn--flex" title="Create a brand-new private Sync Code">
+                    <span data-icon="key-round" data-icon-class="icon icon--xs"></span>
+                    <span>New Private Code</span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="health-box">
+                <div class="health-row">
+                  <span class="health-label">Local Storage</span>
+                  <span id="storageDiagnostics" class="health-val">Checking...</span>
+                </div>
+                <div class="storage-bar-track">
+                  <div id="storageQuotaBar" class="storage-bar-fill" style="width: 0%"></div>
+                </div>
+                <div class="bulk-bar__group">
+                  <button type="button" id="forcePushSyncBtn" class="btn btn--ghost btn--xs">
+                    <span data-icon="upload" data-icon-class="icon icon--xs"></span>
+                    <span>Upload Local Copy</span>
+                  </button>
+                  <button type="button" id="exportEncryptedBackupBtn" class="btn btn--ghost btn--xs">
+                    <span data-icon="lock" data-icon-class="icon icon--xs"></span>
+                    <span>Encrypted Backup</span>
+                  </button>
+                  <button type="button" id="runBlobGcBtn" class="btn btn--ghost btn--xs">
+                    <span data-icon="trash-2" data-icon-class="icon icon--xs"></span>
+                    <span>Clean Unused Videos</span>
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <span class="field-label">Google Drive Video Upload (Optional)</span>
+                <div class="grid-2">
+                  <div>
+                    <label for="gdriveUrlInput" class="field-label">Apps Script URL</label>
+                    <input id="gdriveUrlInput" type="url" placeholder="https://script.google.com/macros/s/.../exec" class="text-input" />
+                  </div>
+                  <div>
+                    <label for="gdriveSecretInput" class="field-label">Upload Secret</label>
+                    <input id="gdriveSecretInput" type="password" autocomplete="off" placeholder="Secret" class="text-input" />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </details>
         </div>
 
         <div class="settings-foot">
-          <span class="field-hint" style="margin:0;">Folio v29 · Offline-First Architecture</span>
+          <span class="field-hint" style="margin:0;">Switching codes never deletes your saved files.</span>
           <div class="bulk-bar__group">
             <button type="button" id="cancelCloudBtn" class="btn btn--ghost btn--sm">Close</button>
             <button type="submit" class="btn btn--primary btn--sm">Save &amp; Sync</button>
@@ -759,14 +668,14 @@
       <div class="modal-header">
         <div class="modal-header__title-wrap">
           <span class="nav-icon--accent" data-icon="lock" data-icon-class="icon icon--sm"></span>
-          <h3 id="backupCryptoTitle" class="modal-title">Backup Encryption Password</h3>
+          <h3 id="backupCryptoTitle" class="modal-title">Backup Password</h3>
         </div>
         <button id="closeBackupCryptoBtn" type="button" class="icon-btn-close" aria-label="Close">
           <span data-icon="x" data-icon-class="icon"></span>
         </button>
       </div>
       <form id="backupCryptoForm" class="form-stack">
-        <p id="backupCryptoSubtitle" class="modal-subtitle">Enter a password to protect this AES-256-GCM backup file.</p>
+        <p id="backupCryptoSubtitle" class="modal-subtitle">Enter a password for this backup file.</p>
         <div id="backupCryptoError" class="error-banner hidden" role="alert"></div>
         <div>
           <label for="backupCryptoInput" class="field-label">Password</label>
@@ -780,31 +689,31 @@
     </div>
   </div>
 
-  <!-- FULLSCREEN VAULT LOCK / E2EE UNLOCK SCREEN -->
+  <!-- FULLSCREEN LOCK / PASSWORD UNLOCK SCREEN -->
   <div id="unlockModal" class="vault-lock-screen hidden" role="dialog" aria-modal="true" aria-labelledby="unlockModalTitle" aria-hidden="true">
     <div class="vault-lock-card">
       <div class="vault-lock-brand">
         <div class="brand-logo" data-icon="folio-mark" data-icon-class="icon icon--md"></div>
         <div>
-          <h3 id="unlockModalTitle" class="modal-title">Vault Locked</h3>
-          <p class="modal-subtitle">AES-256-GCM Zero-Knowledge Protection</p>
+          <h3 id="unlockModalTitle" class="modal-title">Workspace Locked</h3>
+          <p class="modal-subtitle">Password Protected</p>
         </div>
       </div>
 
       <form id="unlockForm" class="form-stack">
-        <p class="modal-subtitle">Enter your encryption passphrase to decrypt and open this workspace locally.</p>
+        <p class="modal-subtitle">Enter your Sync Password to unlock and open your notes.</p>
         <div id="unlockErrorMsg" class="error-banner hidden" role="alert"></div>
         <div>
-          <label for="unlockPassphraseInput" class="field-label">Vault Passphrase</label>
-          <input id="unlockPassphraseInput" type="password" required autocomplete="current-password" placeholder="Enter workspace passphrase" class="text-input" />
+          <label for="unlockPassphraseInput" class="field-label">Password</label>
+          <input id="unlockPassphraseInput" type="password" required autocomplete="current-password" placeholder="Enter sync password" class="text-input" />
         </div>
         <label class="checkbox-row">
           <input id="unlockRememberCheck" type="checkbox" />
-          <span>Remember via non-extractable device key</span>
+          <span>Remember password on this device</span>
         </label>
         <div class="modal-footer modal-footer--split">
-          <button type="button" id="openSettingsFromUnlockBtn" class="btn btn--ghost btn--sm">Switch Room</button>
-          <button type="submit" class="btn btn--primary">Unlock Vault</button>
+          <button type="button" id="openSettingsFromUnlockBtn" class="btn btn--ghost btn--sm">Sync Settings</button>
+          <button type="submit" class="btn btn--primary">Unlock</button>
         </div>
       </form>
     </div>
@@ -816,7 +725,7 @@
       <div class="modal-header">
         <div class="modal-header__title-wrap">
           <span class="nav-icon--accent" data-icon="folder-input" data-icon-class="icon icon--sm"></span>
-          <h3 id="moveModalTitle" class="modal-title">Move to Collection</h3>
+          <h3 id="moveModalTitle" class="modal-title">Move to Folder</h3>
         </div>
         <button id="closeMoveModalBtn" type="button" class="icon-btn-close" aria-label="Close modal">
           <span data-icon="x" data-icon-class="icon"></span>
@@ -843,10 +752,6 @@
         <div>
           <label for="playlistNameInput" class="field-label">Series Title</label>
           <input id="playlistNameInput" type="text" required maxlength="180" placeholder="e.g., Lecture Videos" class="text-input" />
-        </div>
-        <div>
-          <label for="playlistTagsInput" class="field-label">Tags (Optional)</label>
-          <input id="playlistTagsInput" type="text" maxlength="200" placeholder="e.g., Lecture, Exam Prep" class="text-input" />
         </div>
         <div class="modal-footer">
           <button type="button" id="cancelPlaylistBtn" class="btn btn--ghost">Cancel</button>
@@ -1041,6 +946,6 @@
   <!-- Non-blocking Toast Notification Stack -->
   <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
-  <script type="module" src="js/main.js?v=30"></script>
+  <script type="module" src="js/main.js?v=31"></script>
 </body>
 </html>

@@ -124,11 +124,10 @@ import {
   closeMoveModal,
   openCloudModal,
   closeCloudModal,
-  setSettingsTab,
   setSyncProviderDraft,
   getSelectedProviderDraft,
   renderSyncHealthDiagnostics,
-  renderSecurityPosture,
+  renderPrivacyNotice,
   updatePassphraseMeter,
   openBackupCryptoModal,
   getBackupCryptoCallback,
@@ -150,12 +149,6 @@ import {
   movePaletteSelection,
   executePaletteEntry,
 } from './ui/palette.js';
-import {
-  setTimerPreset,
-  toggleTimerStartPause,
-  resetFocusTimer,
-  toggleTimerPopover,
-} from './ui/timer.js';
 
 function parseTagInput(raw) {
   return sanitizeTags(String(raw || '').split(','));
@@ -188,7 +181,7 @@ function renderAll() {
   renderBulkBar();
   renderWorkspaceToolbar();
   renderGrid();
-  if (state.activeModal === 'cloud' && state.activeSettingsTab === 'sync') {
+  if (state.activeModal === 'cloud') {
     renderSyncHealthDiagnostics();
   }
 }
@@ -233,7 +226,7 @@ function toggleFabMenu(forceState) {
 
 function lockVaultNow() {
   if (!state.e2eePassphrase) {
-    showToast('Set a Vault Encryption Passphrase in Security settings first', 'warning');
+    showToast('Set a Sync Password in Sync & Backup settings first', 'warning');
     return;
   }
   state.manualVaultLocked = true;
@@ -598,9 +591,6 @@ function bindGlobalKeyboardShortcuts() {
       } else if (!document.getElementById('topbarCreateMenu')?.classList.contains('hidden')) {
         e.preventDefault();
         toggleCreateMenu(false);
-      } else if (!document.getElementById('timerPopover')?.classList.contains('hidden')) {
-        e.preventDefault();
-        toggleTimerPopover(false);
       } else if (!document.getElementById('fabMenu')?.classList.contains('hidden')) {
         e.preventDefault();
         toggleFabMenu(false);
@@ -649,7 +639,7 @@ async function initApp() {
     onRenderPlaylist: () => renderPlaylistViewer(),
     onSyncStatusChange: () => {
       renderSyncStatusFooter();
-      if (state.activeModal === 'cloud' && state.activeSettingsTab === 'sync') {
+      if (state.activeModal === 'cloud') {
         renderSyncHealthDiagnostics();
       }
     },
@@ -789,10 +779,6 @@ async function initApp() {
 
 function bindEventListeners() {
   // Sidebar primary views
-  document.getElementById('openPaletteBtn')?.addEventListener('click', () => {
-    toggleMobileSidebar(false);
-    openPaletteModal();
-  });
   document.getElementById('navAllRoot')?.addEventListener('click', () => {
     navigateToFolder(null);
     toggleMobileSidebar(false);
@@ -859,7 +845,7 @@ function bindEventListeners() {
     }
   });
 
-  // Topbar "+ New" Executive Menu
+  // Topbar "+ New" Menu (HTML, Videos, Folder)
   document.getElementById('topbarCreateBtn')?.addEventListener('click', (e) => {
     e.stopPropagation();
     toggleCreateMenu();
@@ -869,18 +855,9 @@ function bindEventListeners() {
     if (!btn) return;
     const action = btn.getAttribute('data-create-action');
     toggleCreateMenu(false);
-    if (action === 'markdown') openFileModal(null, 'markdown');
-    else if (action === 'html') openFileModal(null, 'html');
+    if (action === 'html') openFileModal(null, 'html');
     else if (action === 'playlist') openPlaylistModal(null);
-    else if (action === 'link') openLinkModal(null);
     else if (action === 'folder') openFolderModal(null);
-    else if (action === 'import-files') {
-      const picker = document.getElementById('quickImportFilesInput');
-      if (picker) { picker.value = ''; picker.click(); }
-    }
-  });
-  document.getElementById('quickImportFilesInput')?.addEventListener('change', async (e) => {
-    if (e.target.files?.length) await importDroppedNoteFiles(e.target.files);
   });
 
   // Theme Toggle
@@ -888,19 +865,6 @@ function bindEventListeners() {
     applyTheme(state.theme === 'dark' ? 'light' : 'dark');
     renderWorkspaceToolbar();
   });
-
-  // Focus Timer Controls
-  document.getElementById('focusTimerBtn')?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    toggleTimerPopover();
-  });
-  document.getElementById('closeTimerPopoverBtn')?.addEventListener('click', () => toggleTimerPopover(false));
-  document.getElementById('timerPopover')?.addEventListener('click', (e) => {
-    const presetBtn = e.target.closest('[data-timer-preset]');
-    if (presetBtn) setTimerPreset(Number(presetBtn.getAttribute('data-timer-preset')));
-  });
-  document.getElementById('timerStartPauseBtn')?.addEventListener('click', () => toggleTimerStartPause());
-  document.getElementById('timerResetBtn')?.addEventListener('click', () => resetFocusTimer());
 
   // Command Palette Events
   document.getElementById('paletteInput')?.addEventListener('input', (e) => {
@@ -1373,17 +1337,13 @@ function bindEventListeners() {
     toggleFabMenu();
   });
   document.getElementById('fabNewFolderBtn')?.addEventListener('click', () => { toggleFabMenu(false); openFolderModal(null); });
-  document.getElementById('fabNewFileBtn')?.addEventListener('click', () => { toggleFabMenu(false); openFileModal(null, 'markdown'); });
-  document.getElementById('fabNewLinkBtn')?.addEventListener('click', () => { toggleFabMenu(false); openLinkModal(null); });
+  document.getElementById('fabNewFileBtn')?.addEventListener('click', () => { toggleFabMenu(false); openFileModal(null, 'html'); });
   document.getElementById('fabNewPlaylistBtn')?.addEventListener('click', () => { toggleFabMenu(false); openPlaylistModal(null); });
 
   // Click-outside dismissal (targeted DOM update — zero flicker!)
   document.addEventListener('click', (e) => {
     if (!e.target.closest('#topbarCreateMenu') && !e.target.closest('#topbarCreateBtn')) {
       toggleCreateMenu(false);
-    }
-    if (!e.target.closest('#timerPopover') && !e.target.closest('#focusTimerBtn')) {
-      toggleTimerPopover(false);
     }
     if (!e.target.closest('#fabMenu') && !e.target.closest('#fabMainBtn')) {
       toggleFabMenu(false);
@@ -1412,7 +1372,8 @@ function bindEventListeners() {
   document.getElementById('folderForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = document.getElementById('folderNameInput')?.value.trim();
-    const tags = parseTagInput(document.getElementById('folderTagsInput')?.value);
+    const tagsEl = document.getElementById('folderTagsInput');
+    const tags = tagsEl ? parseTagInput(tagsEl.value) : null;
     if (!name) return;
 
     if (state.editingFolderId) {
@@ -1421,8 +1382,10 @@ function bindEventListeners() {
         folder.name = name;
         folder.color = state.selectedColor;
         folder.icon = state.selectedIcon;
-        if (tags.length > 0) folder.tags = tags;
-        else delete folder.tags;
+        if (tags !== null) {
+          if (tags.length > 0) folder.tags = tags;
+          else delete folder.tags;
+        }
         folder.updatedAt = Date.now();
         markItemsDirty(folder.id);
       }
@@ -1433,7 +1396,7 @@ function bindEventListeners() {
         name,
         color: state.selectedColor,
         icon: state.selectedIcon,
-        tags,
+        tags: tags || [],
       });
       state.items.push(newFolder);
       markItemsDirty(newFolder.id);
@@ -1507,7 +1470,8 @@ function bindEventListeners() {
     }
 
     const overrideName = document.getElementById('fileTitleOverrideInput')?.value.trim();
-    const tags = parseTagInput(document.getElementById('fileTagsInput')?.value);
+    const tagsEl = document.getElementById('fileTagsInput');
+    const tags = tagsEl ? parseTagInput(tagsEl.value) : null;
     const isMd = state.fileEditorMode === 'markdown';
     const finalName = overrideName || (isMd ? extractMarkdownTitle(rawCode) : extractHtmlTitle(rawCode));
     const compiledHtml = isMd ? compileMarkdownToDocument(rawCode, finalName) : rawCode;
@@ -1524,8 +1488,10 @@ function bindEventListeners() {
           delete file.noteFormat;
           delete file.markdownContent;
         }
-        if (tags.length > 0) file.tags = tags;
-        else delete file.tags;
+        if (tags !== null) {
+          if (tags.length > 0) file.tags = tags;
+          else delete file.tags;
+        }
         file.updatedAt = Date.now();
         markItemsDirty(file.id);
       }
@@ -1543,7 +1509,7 @@ function bindEventListeners() {
         htmlContent: compiledHtml,
         markdownContent: isMd ? rawCode : undefined,
         noteFormat: isMd ? 'markdown' : undefined,
-        tags,
+        tags: tags || [],
       });
       state.items.push(newFile);
       markItemsDirty(newFile.id);
@@ -1627,7 +1593,8 @@ function bindEventListeners() {
   document.getElementById('playlistForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = document.getElementById('playlistNameInput')?.value.trim();
-    const tags = parseTagInput(document.getElementById('playlistTagsInput')?.value);
+    const tagsEl = document.getElementById('playlistTagsInput');
+    const tags = tagsEl ? parseTagInput(tagsEl.value) : null;
     if (!name) return;
 
     let createdId = null;
@@ -1635,8 +1602,10 @@ function bindEventListeners() {
       const existing = state.items.find((i) => i.id === state.editingPlaylistId && i.type === ITEM_TYPES.PLAYLIST);
       if (existing) {
         existing.name = name;
-        if (tags.length > 0) existing.tags = tags;
-        else delete existing.tags;
+        if (tags !== null) {
+          if (tags.length > 0) existing.tags = tags;
+          else delete existing.tags;
+        }
         existing.updatedAt = Date.now();
         markItemsDirty(existing.id);
       }
@@ -1645,7 +1614,7 @@ function bindEventListeners() {
       const newPl = createPlaylistItem(state.items, {
         parentId: state.currentFolderId,
         name,
-        tags,
+        tags: tags || [],
       });
       createdId = newPl.id;
       state.items.push(newPl);
@@ -1913,17 +1882,29 @@ function bindEventListeners() {
     }
   });
 
-  // 4-Tab Workspace Settings Center
+  // Simple Sync & Backup Modal
   document.getElementById('cloudConfigBtn')?.addEventListener('click', () => {
     if (state.e2eeLocked || state.manualVaultLocked) openUnlockModal(false);
-    else openCloudModal('sync');
+    else openCloudModal();
   });
   document.getElementById('closeCloudModalBtn')?.addEventListener('click', () => closeCloudModal());
   document.getElementById('cancelCloudBtn')?.addEventListener('click', () => closeCloudModal());
 
-  document.getElementById('settingsTabBar')?.addEventListener('click', (e) => {
-    const tabBtn = e.target.closest('[data-settings-tab]');
-    if (tabBtn) setSettingsTab(tabBtn.getAttribute('data-settings-tab'));
+  document.getElementById('modalSyncNowBtn')?.addEventListener('click', async () => {
+    const btn = document.getElementById('modalSyncNowBtn');
+    if (btn) btn.disabled = true;
+    await pullFromCloud(false);
+    renderSyncHealthDiagnostics();
+    if (btn) btn.disabled = false;
+  });
+
+  document.getElementById('toggleSyncKeyVisBtn')?.addEventListener('click', () => {
+    const input = document.getElementById('syncKeyInput');
+    const lbl = document.getElementById('toggleSyncKeyVisLabel');
+    if (!input) return;
+    const isHidden = input.type === 'password';
+    input.type = isHidden ? 'text' : 'password';
+    if (lbl) lbl.textContent = isHidden ? 'Hide' : 'Show';
   });
 
   document.getElementById('syncProviderGrid')?.addEventListener('click', (e) => {
@@ -1931,18 +1912,27 @@ function bindEventListeners() {
     if (card) setSyncProviderDraft(card.getAttribute('data-pick-provider'));
   });
 
-  document.getElementById('generateSyncKeyBtn')?.addEventListener('click', () => {
+  document.getElementById('generateSyncKeyBtn')?.addEventListener('click', async () => {
+    const ok = await confirmDialog({
+      title: 'Generate New Private Sync Code?',
+      message: 'This creates a brand-new empty workspace when you click Save & Sync. Your current files stay safe under your old code — download a Backup first if you want to move them.',
+      confirmLabel: 'Generate Code',
+    });
+    if (!ok) return;
     const input = document.getElementById('syncKeyInput');
+    const lbl = document.getElementById('toggleSyncKeyVisLabel');
     if (input) {
+      input.type = 'text';
+      if (lbl) lbl.textContent = 'Hide';
       input.value = generatePrivateSyncKey();
       input.focus();
       input.select();
-      renderSecurityPosture();
-      showToast('Generated private 128-bit sync room key', 'info');
+      renderPrivacyNotice();
+      showToast('New private Sync Code generated — click Save & Sync to switch', 'info');
     }
   });
 
-  document.getElementById('syncKeyInput')?.addEventListener('input', () => renderSecurityPosture());
+  document.getElementById('syncKeyInput')?.addEventListener('input', () => renderPrivacyNotice());
   document.getElementById('e2eePassphraseInput')?.addEventListener('input', (e) => {
     updatePassphraseMeter(e.target.value);
   });
@@ -1951,20 +1941,20 @@ function bindEventListeners() {
 
   document.getElementById('forcePushSyncBtn')?.addEventListener('click', async () => {
     const ok = await confirmDialog({
-      title: 'Push Local Snapshot to Cloud?',
-      message: `Upload your current local workspace (${state.items.length} items) to the active sync provider now?`,
-      confirmLabel: 'Push Now',
+      title: 'Upload Local Copy to Cloud?',
+      message: `Upload your current local workspace (${state.items.length} items) to the cloud now?`,
+      confirmLabel: 'Upload Now',
     });
     if (!ok) return;
     await forcePushLocalSnapshot();
     renderSyncHealthDiagnostics();
-    showToast('Local snapshot pushed to cloud', 'success');
+    showToast('Local copy uploaded to cloud', 'success');
   });
 
   document.getElementById('runBlobGcBtn')?.addEventListener('click', async () => {
     const reclaimed = await cleanupOrphanedVideoBlobs(state.items);
     showToast(
-      reclaimed > 0 ? `Reclaimed ${reclaimed} orphaned local video blob(s)` : 'Local video storage is clean',
+      reclaimed > 0 ? `Cleaned ${reclaimed} unused local video(s)` : 'Local video storage is already clean',
       'info'
     );
   });
@@ -1974,9 +1964,9 @@ function bindEventListeners() {
     const shareUrl = `${location.origin}${location.pathname}#sync=${encodeURIComponent(key)}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
-      showToast('Copied private sync link (#sync=...)', 'success');
+      showToast('Sync link copied! Open it on your other device.', 'success');
     } catch {
-      showToast('Clipboard unavailable — copy room key manually', 'warning');
+      showToast('Could not copy automatically — tap Show and copy your Sync Code.', 'warning');
     }
   });
 
@@ -1984,21 +1974,21 @@ function bindEventListeners() {
     const payload = buildBackupExport(state.items, state.dismissedCatalogIds, state.purgedIds);
     const dateStamp = new Date().toISOString().slice(0, 10);
     triggerDownloadJson(payload, `folio-backup-${dateStamp}.json`);
-    showToast(`Exported backup (${state.items.length} items)`, 'success');
+    showToast(`Backup downloaded (${state.items.length} items)`, 'success');
   });
 
   document.getElementById('exportEncryptedBackupBtn')?.addEventListener('click', () => {
     openBackupCryptoModal({
-      title: 'Encrypt Workspace Backup',
-      subtitle: 'Choose a strong password to encrypt this backup with AES-256-GCM.',
-      submitLabel: 'Encrypt & Download',
+      title: 'Password-Protected Backup',
+      subtitle: 'Choose a password to lock this backup file.',
+      submitLabel: 'Download Backup',
       onSubmit: async (password) => {
         const plain = buildBackupExport(state.items, state.dismissedCatalogIds, state.purgedIds);
         const envelope = await encryptPayload(plain, password, { roomId: 'folio-backup' });
         const dateStamp = new Date().toISOString().slice(0, 10);
         triggerDownloadJson(envelope, `folio-backup-${dateStamp}.enc.json`);
         closeBackupCryptoModal(true);
-        showToast('Exported AES-256-GCM encrypted backup', 'success');
+        showToast('Password-protected backup downloaded', 'success');
       },
     });
   });
@@ -2100,31 +2090,31 @@ function bindEventListeners() {
     const autoLockMinutes = Number(document.getElementById('autoLockSelect')?.value || 0);
 
     if (!newKey) {
-      showToast('Workspace Room Key cannot be empty', 'error');
+      showToast('Sync Code cannot be empty', 'error');
       return;
     }
     if (provider === SYNC_PROVIDERS.GITHUB && !ghToken) {
-      showToast('GitHub Personal Access Token (gist scope) is required for GitHub Gist sync', 'error');
+      showToast('GitHub Token (gist permission) is required for GitHub Gist sync', 'error');
       return;
     }
     const safeGistId = sanitizeGistId(rawGhGist);
     if (rawGhGist && safeGistId === null) {
-      showToast('GitHub Gist ID must be a valid hexadecimal ID', 'error');
+      showToast('GitHub Gist ID must be a valid ID', 'error');
       return;
     }
     const safeFb = sanitizeFirebaseUrl(rawFb);
     if (provider === SYNC_PROVIDERS.FIREBASE && !safeFb) {
-      showToast('Firebase Realtime DB URL must start with https://', 'error');
+      showToast('Firebase URL must start with https://', 'error');
       return;
     }
     const safeCustom = sanitizeCustomSyncUrl(rawCustomUrl);
     if (provider === SYNC_PROVIDERS.CUSTOM && !safeCustom) {
-      showToast('Custom Sync Endpoint must use https://', 'error');
+      showToast('Custom server URL must start with https://', 'error');
       return;
     }
     const safeGd = sanitizeGdriveUrl(rawGdUrl);
     if (rawGdUrl && safeGd === null) {
-      showToast('Apps Script URL must be https://script.google.com/...', 'error');
+      showToast('Apps Script URL must start with https://script.google.com/...', 'error');
       return;
     }
 
@@ -2146,22 +2136,22 @@ function bindEventListeners() {
     });
 
     if (res.roomChanged) {
-      showToast(`Connected to workspace "${newKey.slice(0, 22)}"`, 'success');
+      showToast('Switched Sync Code and synced workspace', 'success');
     } else if (res.encryptionChanged) {
       showToast(
-        newPass ? 'End-to-End Encryption enabled (AES-256-GCM + AAD)' : 'Encryption disabled (Standard Sync)',
+        newPass ? 'Sync Password enabled — your notes are now encrypted' : 'Sync Password removed (Standard Sync)',
         'success'
       );
     } else {
-      showToast('Workspace settings saved', 'success');
+      showToast('Sync settings saved', 'success');
     }
   });
 
-  // Vault Lock / E2EE Unlock Screen
+  // Workspace Lock / Password Unlock Screen
   document.getElementById('openSettingsFromUnlockBtn')?.addEventListener('click', () => {
     state.manualVaultLocked = false;
     closeUnlockModal(true);
-    openCloudModal('sync');
+    openCloudModal();
   });
   document.getElementById('unlockForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -2173,10 +2163,10 @@ function bindEventListeners() {
     try {
       await unlockEncryptedWorkspace(pass, remember);
       closeUnlockModal(true);
-      showToast('Vault unlocked with AES-256-GCM', 'success');
+      showToast('Workspace unlocked', 'success');
     } catch {
       if (errEl) {
-        errEl.textContent = 'Incorrect passphrase. Please verify and try again.';
+        errEl.textContent = 'Incorrect password. Please try again.';
         errEl.classList.remove('hidden');
       }
     }

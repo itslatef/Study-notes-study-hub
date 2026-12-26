@@ -22,15 +22,13 @@ export function registerPaletteActions(actions) {
 
 function buildCommands(query) {
   const allCmds = [
-    { id: 'cmd:new-md', title: 'New Study Note (Markdown)', sub: 'Open Note Studio in Markdown mode', icon: 'file-text', tone: 'cobalt' },
-    { id: 'cmd:new-html', title: 'New HTML Document', sub: 'Open Note Studio in Raw HTML mode', icon: 'file-code-2', tone: 'cobalt' },
-    { id: 'cmd:new-folder', title: 'New Collection Folder', sub: 'Create color-coded dossier folder', icon: 'folder-plus', tone: 'accent' },
-    { id: 'cmd:new-playlist', title: 'New Video Series', sub: 'Create ordered lecture playlist', icon: 'play-circle', tone: 'amethyst' },
-    { id: 'cmd:new-link', title: 'Add Reference Link', sub: 'Bookmark an external resource', icon: 'external-link', tone: 'sage' },
-    { id: 'cmd:sync', title: 'Synchronize Cloud Now', sub: 'Pull remote changes and flush pending edits', icon: 'refresh-cw', tone: 'accent' },
-    { id: 'cmd:theme', title: state.theme === 'dark' ? 'Switch to Alabaster Light Theme' : 'Switch to Obsidian Dark Theme', sub: 'Toggle workspace visual appearance', icon: state.theme === 'dark' ? 'sun' : 'moon', tone: 'accent' },
-    { id: 'cmd:settings', title: 'Open Workspace Settings & Vault', sub: 'Cloud Sync, AES-256-GCM E2EE, Storage & Backup', icon: 'sliders', tone: 'accent' },
-    ...(state.e2eePassphrase ? [{ id: 'cmd:lock', title: 'Lock Encrypted Vault Now', sub: 'Clear workspace from view behind passphrase', icon: 'lock', tone: 'accent' }] : []),
+    { id: 'cmd:new-html', title: 'New HTML Document', sub: 'Paste code or import an .html file', icon: 'file-code-2', tone: 'cobalt' },
+    { id: 'cmd:new-playlist', title: 'New Video Series', sub: 'Create an ordered video playlist', icon: 'play-circle', tone: 'amethyst' },
+    { id: 'cmd:new-folder', title: 'New Folder', sub: 'Organize courses and lessons', icon: 'folder-plus', tone: 'accent' },
+    { id: 'cmd:sync', title: 'Sync Now', sub: 'Refresh and save changes to the cloud', icon: 'refresh-cw', tone: 'accent' },
+    { id: 'cmd:theme', title: state.theme === 'dark' ? 'Switch to Light Theme' : 'Switch to Dark Theme', sub: 'Toggle light or dark mode', icon: state.theme === 'dark' ? 'sun' : 'moon', tone: 'accent' },
+    { id: 'cmd:settings', title: 'Sync & Backup', sub: 'Sync Code, Password, and Backup', icon: 'cloud', tone: 'accent' },
+    ...(state.e2eePassphrase ? [{ id: 'cmd:lock', title: 'Lock Workspace', sub: 'Require your Sync Password to reopen', icon: 'lock', tone: 'accent' }] : []),
   ];
   if (!query) return allCmds;
   return allCmds.filter((c) => `${c.title} ${c.sub}`.toLowerCase().includes(query));
