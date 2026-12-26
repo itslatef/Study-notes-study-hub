@@ -579,51 +579,66 @@ async function syncPermanentVideoCatalog() {
         return fn && lesTarget && (fn.includes(lesTarget) || lesTarget.includes(fn));
       });
 
-    if (!lessonFolder) {
-      lessonFolder = {
-        id: `fld-cat-${(entry.tag || lesTarget).replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}`,
-        parentId: subjFolder.id,
-        type: 'folder',
-        name: entry.lesson,
-        color: '#14b8a6',
-        icon: '',
-        updatedAt: entryUpdated
-      };
-      state.items.push(lessonFolder);
-      changed = true;
-    }
-
-    // 3. Find or create Lecture Videos playlist inside Lesson folder
-    const existingPls = state.items.filter(i => i.type === 'playlist' && i.parentId === lessonFolder.id);
-    let targetPl = existingPls.find(p => !p.deletedAt && (p.name || '').trim().toLowerCase() === plName.toLowerCase());
-    if (!targetPl) {
-      targetPl = existingPls.find(p => !p.deletedAt && (!Array.isArray(p.episodes) || p.episodes.length === 0));
-    }
-
+    const stableFolderId = `fld-cat-${(entry.tag || lesTarget).replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}`;
     const stablePlId = `vid-cat-${(entry.tag || lesTarget).replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}`;
+    const entryUrlSet = new Set(entry.episodes.map(e => e.url).filter(Boolean));
+
+    // Check if this catalog playlist already exists anywhere (even if renamed or moved!)
+    let targetPl = state.items.find(p =>
+      p.type === 'playlist' && !p.deletedAt && (
+        p.id === stablePlId ||
+        (Array.isArray(p.episodes) && p.episodes.some(ep => ep.url && entryUrlSet.has(ep.url)))
+      )
+    );
+
     if (!targetPl) {
-      const deletedMatch = existingPls.find(p => p.id === stablePlId && p.deletedAt && p.deletedAt >= entryUpdated);
-      if (deletedMatch) continue;
-      targetPl = {
-        id: stablePlId,
-        parentId: lessonFolder.id,
-        type: 'playlist',
-        name: plName,
-        episodes: entry.episodes,
-        order: 0,
-        updatedAt: entryUpdated
-      };
-      state.items.push(targetPl);
-      changed = true;
-    } else {
-      const curUrls = (targetPl.episodes || []).map(e => `${e.number}|${e.title}|${e.url || ''}`).join('\n');
-      const newUrls = entry.episodes.map(e => `${e.number}|${e.title}|${e.url || ''}`).join('\n');
-      if (curUrls !== newUrls || targetPl.name !== plName) {
-        targetPl.name = plName;
-        targetPl.episodes = entry.episodes;
-        targetPl.updatedAt = Math.max(targetPl.updatedAt || 0, entryUpdated);
+      // Respect user deletion of the catalog folder or playlist
+      const deletedFolder = state.items.find(f => f.id === stableFolderId && f.deletedAt);
+      const deletedPl = state.items.find(p => p.id === stablePlId && p.deletedAt);
+      if (deletedFolder || deletedPl) continue;
+
+      if (!lessonFolder) {
+        lessonFolder = {
+          id: stableFolderId,
+          parentId: subjFolder.id,
+          type: 'folder',
+          name: entry.lesson,
+          color: '#14b8a6',
+          icon: '',
+          createdAt: entryUpdated,
+          updatedAt: entryUpdated
+        };
+        state.items.push(lessonFolder);
         changed = true;
       }
+
+      const existingPls = state.items.filter(i => i.type === 'playlist' && i.parentId === lessonFolder.id && !i.deletedAt);
+      targetPl = existingPls.find(p => (p.name || '').trim().toLowerCase() === plName.toLowerCase())
+        || existingPls.find(p => !Array.isArray(p.episodes) || p.episodes.length === 0);
+
+      if (!targetPl) {
+        targetPl = {
+          id: stablePlId,
+          parentId: lessonFolder.id,
+          type: 'playlist',
+          name: plName,
+          episodes: entry.episodes,
+          order: 0,
+          createdAt: entryUpdated,
+          updatedAt: entryUpdated
+        };
+        state.items.push(targetPl);
+        changed = true;
+        continue;
+      }
+    }
+
+    // Playlist already exists: NEVER overwrite user's renamed title or existing episode titles — only add missing URLs
+    const existingUrls = new Set((targetPl.episodes || []).map(e => e.url).filter(Boolean));
+    const missingEps = entry.episodes.filter(e => e.url && !existingUrls.has(e.url));
+    if (missingEps.length > 0) {
+      targetPl.episodes = [...(targetPl.episodes || []), ...missingEps];
+      changed = true;
     }
   }
 
@@ -1317,7 +1332,7 @@ function renderGrid() {
             <div class="p-3.5 bg-[#1b1b1b] rounded-b-[21px] flex flex-col gap-1">
               <h3 class="font-semibold text-sm text-gray-100 truncate">${escapeHtml(item.name)}</h3>
               <div class="flex items-center justify-between text-[11px] text-gray-400">
-                <span>${formatShortDate(item.updatedAt)}</span>
+                <span>${formatShortDate(item.createdAt || item.updatedAt)}</span>
                 <span class="text-purple-400 font-medium group-hover:underline">Watch →</span>
               </div>
             </div>
@@ -1404,7 +1419,7 @@ function renderGrid() {
             <div class="p-3.5 bg-[#1b1b1b] rounded-b-[21px] flex flex-col gap-1">
               <h3 class="font-semibold text-sm text-gray-100 truncate">${escapeHtml(item.name)}</h3>
               <div class="flex items-center justify-between text-[11px] text-gray-400">
-                <span>${formatShortDate(item.updatedAt)}</span>
+                <span>${formatShortDate(item.createdAt || item.updatedAt)}</span>
                 <span class="text-emerald-400 font-medium group-hover:underline">Open Link ↗</span>
               </div>
             </div>
@@ -1487,7 +1502,7 @@ function renderGrid() {
           <div class="p-3.5 bg-[#1b1b1b] rounded-b-[21px] flex flex-col gap-1">
             <h3 class="font-semibold text-sm text-gray-100 truncate">${escapeHtml(item.name)}</h3>
             <div class="flex items-center justify-between text-[11px] text-gray-400">
-              <span>${formatShortDate(item.updatedAt)}</span>
+              <span>${formatShortDate(item.createdAt || item.updatedAt)}</span>
               <span class="text-[#ff6b4a] font-medium group-hover:underline">Open Note →</span>
             </div>
           </div>
@@ -1583,7 +1598,7 @@ async function ensureMathAndMarkdownLoaded() {
 ensureMathAndMarkdownLoaded();
 
 if ('caches' in window) {
-  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v25').forEach(k => caches.delete(k))).catch(() => {});
+  caches.keys().then(keys => keys.filter(k => k !== 'sn-study-hub-v26').forEach(k => caches.delete(k))).catch(() => {});
 }
 
 function formatAIChatResponse(raw) {
@@ -2408,6 +2423,7 @@ async function openLinkPrompt(linkId = null) {
       name: finalTitle,
       url: finalUrl,
       order: getNextFirstOrder(targetParent),
+      createdAt: now,
       updatedAt: now
     });
     if (targetParent) state.expandedFolders.add(targetParent);
@@ -3236,6 +3252,7 @@ async function uploadVideoToGoogleDrive(file) {
         icon: state.selectedIcon,
         htmlContent: '',
         order: getNextFirstOrder(targetParent),
+        createdAt: Date.now(),
         updatedAt: Date.now()
       };
       state.items.push(newFolder);
@@ -3286,6 +3303,7 @@ async function uploadVideoToGoogleDrive(file) {
         icon: '',
         htmlContent,
         order: getNextFirstOrder(targetParent),
+        createdAt: Date.now(),
         updatedAt: Date.now()
       };
       state.items.push(newFile);
