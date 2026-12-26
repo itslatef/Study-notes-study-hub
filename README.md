@@ -13,7 +13,7 @@ An offline-first, zero-dependency, end-to-end encrypted Progressive Web App buil
   - **Vault Lock & Idle Auto-Lock**: One-click screen lock plus configurable idle timeout (5 / 15 / 30 min) behind a full-viewport lock screen.
   - **Defense-in-Depth Isolation**: Strict Content Security Policy (`CSP`), `sandbox=""` + script-stripped note thumbnails, isolated fullscreen lesson viewer without `allow-same-origin`, 15 MB payload size ceiling before parsing, prototype-pollution guards, and cycle-safe remote schema sanitization.
 - **Multi-Provider, Conflict-Safe Cloud Sync Engine**:
-  - **4 Native Sync Backends**: Instant `ntfy.sh` Live SSE Relay (with proactive 3-hour attachment auto-renewal keepalive), **Permanent GitHub Private Gist** (zero expiry, versioned), **Authenticated Firebase Realtime DB**, and **Custom HTTPS Bearer REST**.
+  - **4 Native Sync Backends**: **Folio Cloud** (zero-setup, permanent, CORS-native `POST` with native GZIP compression, auto-chunking, and 80-byte live revision polling), **Permanent GitHub Private Gist** (zero expiry, versioned), **Authenticated Firebase Realtime DB**, and **Custom HTTPS Bearer REST** (includes ready-to-deploy [`cloudflare-worker/sync-worker.js`](cloudflare-worker/sync-worker.js)).
   - **True 3-Way Merge**: Strict async operation mutex, local `dirtyIds` tracking, and 30-day `purgedIds` tombstones prevent concurrent races and deleted-item resurrection.
   - **Sync Telemetry & Recovery**: Live Sync Health diagnostics, attachment expiry countdown, event log, rate-limit exponential backoff, and manual snapshot push recovery.
 - **Complete Study & Knowledge Productivity Suite**:
