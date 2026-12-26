@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1798258923819,
+  "updatedAt": 1798298227543,
   "series": [
     {
       "tag": "videos-gdi-02-1-daten-und-ganzzahlen",
@@ -736,6 +736,79 @@
           "title": "video_08_monotone_funktionen_umkehrsatz_logarithmus_und_allgemeine_potenz",
           "fileName": "video_08_monotone_funktionen_umkehrsatz_logarithmus_und_allgemeine_potenz.mp4",
           "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-6-stetigkeit-und-grenzwerte-ii/video_08_monotone_funktionen_umkehrsatz_logarithmus_und_allgemeine_potenz.mp4",
+          "storage": "url"
+        }
+      ]
+    },
+    {
+      "tag": "videos-mathe3-7-differentialrechnung-i",
+      "subject": "Mathe3",
+      "lesson": "7-Differentialrechnung I",
+      "playlistName": "Lecture Videos",
+      "updatedAt": 1798298227543,
+      "episodes": [
+        {
+          "id": "ep-videos-mathe3-7-differentialrechnung-i-1",
+          "number": 1,
+          "title": "video_01_differenzierbarkeit_ableitung_und_stetigkeit",
+          "fileName": "video_01_differenzierbarkeit_ableitung_und_stetigkeit.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-7-differentialrechnung-i/video_01_differenzierbarkeit_ableitung_und_stetigkeit.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-7-differentialrechnung-i-2",
+          "number": 2,
+          "title": "video_02_differentialquotient_training_hausuebung_19_uebung_22",
+          "fileName": "video_02_differentialquotient_training_hausuebung_19_uebung_22.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-7-differentialrechnung-i/video_02_differentialquotient_training_hausuebung_19_uebung_22.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-7-differentialrechnung-i-3",
+          "number": 3,
+          "title": "video_03_tangenten_bestimmen_uebung_23_hausuebung_20",
+          "fileName": "video_03_tangenten_bestimmen_uebung_23_hausuebung_20.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-7-differentialrechnung-i/video_03_tangenten_bestimmen_uebung_23_hausuebung_20.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-7-differentialrechnung-i-4",
+          "number": 4,
+          "title": "video_04_die_5_kern_ableitungsregeln_linearitaet_produkt_quotient_kette",
+          "fileName": "video_04_die_5_kern_ableitungsregeln_linearitaet_produkt_quotient_kette.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-7-differentialrechnung-i/video_04_die_5_kern_ableitungsregeln_linearitaet_produkt_quotient_kette.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-7-differentialrechnung-i-5",
+          "number": 5,
+          "title": "video_05_ableitung_der_umkehrfunktion_satz_wurzel_uebung_25",
+          "fileName": "video_05_ableitung_der_umkehrfunktion_satz_wurzel_uebung_25.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-7-differentialrechnung-i/video_05_ableitung_der_umkehrfunktion_satz_wurzel_uebung_25.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-7-differentialrechnung-i-6",
+          "number": 6,
+          "title": "video_06_potenzreihen_ableiten_alle_standardfunktionen",
+          "fileName": "video_06_potenzreihen_ableiten_alle_standardfunktionen.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-7-differentialrechnung-i/video_06_potenzreihen_ableiten_alle_standardfunktionen.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-7-differentialrechnung-i-7",
+          "number": 7,
+          "title": "video_07_ableitungsregeln_training_teil_1_hausuebung_21",
+          "fileName": "video_07_ableitungsregeln_training_teil_1_hausuebung_21.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-7-differentialrechnung-i/video_07_ableitungsregeln_training_teil_1_hausuebung_21.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-7-differentialrechnung-i-8",
+          "number": 8,
+          "title": "video_08_ableitungsregeln_training_teil_2_uebung_24_klausur_finale",
+          "fileName": "video_08_ableitungsregeln_training_teil_2_uebung_24_klausur_finale.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-7-differentialrechnung-i/video_08_ableitungsregeln_training_teil_2_uebung_24_klausur_finale.mp4",
           "storage": "url"
         }
       ]
