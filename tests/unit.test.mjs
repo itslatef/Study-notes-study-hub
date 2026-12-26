@@ -52,6 +52,7 @@ import {
   computePurgedTrash,
   filterVisibleItems,
   mergeItemLists,
+  deduplicateCatalogArtifacts,
   getSortedEpisodes,
   getItemTypeMeta,
   createFolderItem,
@@ -71,6 +72,8 @@ import {
   normalizeCatalogLesson,
   getTopicName,
   getCloudSlotKey,
+  extractCatalogDismissalTokens,
+  applyVideoCatalogToItems,
 } from '../js/sync.js';
 import { resolveVideoEmbed } from '../js/ui/playlist.js';
 import { CATALOG_SUBJECT_ALIASES, TRASH_VIEW_ID, SORT_MODES } from '../js/constants.js';
@@ -430,4 +433,85 @@ test('Cloud Sync: GZIP base64 roundtrip & cloud slot key normalization', async (
   const inflated = await decompressGzipBase64(compressed);
   assert.equal(inflated, sample);
   assert.equal(getCloudSlotKey('sn-study-hub-itslatef-v1'), 'folio-v1-sn-study-hub-itslatef-v1');
+});
+
+test('Sync Regression v30: mergeItemLists NEVER drops unpushed local notes when dirtyIds is partial', () => {
+  const local = [
+    { id: 'fil-old-unpushed', type: 'file', name: 'Created Offline in v27', updatedAt: 120, htmlContent: '<p>safe</p>' },
+    { id: 'fil-edited-now', type: 'file', name: 'Edited Just Now', updatedAt: 300, htmlContent: '<p>new</p>' },
+    { id: 'fil-really-purged', type: 'file', name: 'Purged Remotely', updatedAt: 100, htmlContent: '<p>bye</p>' },
+  ];
+  const remote = [
+    { id: 'fil-remote-only', type: 'file', name: 'On Other Device', updatedAt: 250, htmlContent: '<p>other</p>' },
+  ];
+
+  // dirtyIds ONLY contains 'fil-edited-now', NOT 'fil-old-unpushed' — v29 bug used to drop 'fil-old-unpushed'!
+  const merged = mergeItemLists(local, remote, {
+    dismissedIds: [],
+    dirtyIds: new Set(['fil-edited-now']),
+    purgedIds: { 'fil-really-purged': 200 },
+  });
+
+  assert.equal(merged.some((i) => i.id === 'fil-old-unpushed'), true);
+  assert.equal(merged.some((i) => i.id === 'fil-edited-now'), true);
+  assert.equal(merged.some((i) => i.id === 'fil-remote-only'), true);
+  assert.equal(merged.some((i) => i.id === 'fil-really-purged'), false);
+});
+
+test('Catalog Regression v30: NEVER duplicates trashed or purged random-ID folders/playlists & collapses redundant cat clones', () => {
+  const epUrl = 'https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-gdi-02-1-daten-und-ganzzahlen/ep1.mp4';
+  const catalog = {
+    updatedAt: 500,
+    series: [
+      {
+        tag: 'videos-gdi-02-1-daten-und-ganzzahlen',
+        subject: 'GDI',
+        lesson: '02.1-Daten und Ganzzahlen',
+        playlistName: 'Lecture Videos',
+        updatedAt: 500,
+        episodes: [{ id: 'e1', number: 1, title: 'ep1', url: epUrl, storage: 'url' }],
+      },
+    ],
+  };
+
+  // Case 1: User trashed random-ID folder & playlist -> catalog sync MUST NOT respawn fld-cat-* duplicate!
+  const trashedWorkspace = [
+    { id: 'fld-gdi', parentId: null, type: 'folder', name: 'GDI', updatedAt: 100 },
+    { id: 'fld-rand-1', parentId: 'fld-gdi', type: 'folder', name: '02.1-Daten und Ganzzahlen', updatedAt: 200, deletedAt: 200 },
+    { id: 'vid-rand-1', parentId: 'fld-rand-1', type: 'playlist', name: 'Lecture Videos', updatedAt: 200, deletedAt: 200, episodes: [{ id: 'e1', number: 1, title: 'ep1', url: epUrl, storage: 'url' }] },
+  ];
+  const res1 = applyVideoCatalogToItems(trashedWorkspace, catalog, [], {}, 600);
+  assert.equal(res1.changed, false);
+  assert.equal(res1.items.length, 3);
+
+  // Case 2: User permanently purged random-ID playlist -> dismissal tokens MUST block resurrection!
+  const dismissed = extractCatalogDismissalTokens([trashedWorkspace[2]]);
+  assert.ok(dismissed.includes('tag:videos-gdi-02-1-daten-und-ganzzahlen'));
+  const purgedWorkspace = [
+    { id: 'fld-gdi', parentId: null, type: 'folder', name: 'GDI', updatedAt: 100 },
+  ];
+  const res2 = applyVideoCatalogToItems(purgedWorkspace, catalog, dismissed, {}, 700);
+  assert.equal(res2.changed, false);
+  assert.equal(res2.items.length, 1);
+
+  // Case 3: Redundant active vid-cat-* + empty fld-cat-* collapse when active random-ID covers 100% of episodes,
+  //         while a fld-cat-* containing a user HTML note is NEVER dropped!
+  const dupItems = [
+    { id: 'fld-gdi', parentId: null, type: 'folder', name: 'GDI', updatedAt: 100 },
+    { id: 'fld-rand-1', parentId: 'fld-gdi', type: 'folder', name: '02.1-Daten und Ganzzahlen', updatedAt: 100 },
+    { id: 'vid-rand-1', parentId: 'fld-rand-1', type: 'playlist', name: 'Lecture Videos', updatedAt: 100, episodes: [{ id: 'e1', number: 1, title: 'ep1', url: epUrl, storage: 'url' }] },
+    { id: 'fld-cat-videos-gdi-02-1-daten-und-ganzzahlen', parentId: 'fld-gdi', type: 'folder', name: '02.1-Daten und Ganzzahlen', updatedAt: 100 },
+    { id: 'vid-cat-videos-gdi-02-1-daten-und-ganzzahlen', parentId: 'fld-cat-videos-gdi-02-1-daten-und-ganzzahlen', type: 'playlist', name: 'Lecture Videos', updatedAt: 100, episodes: [{ id: 'e1', number: 1, title: 'ep1', url: epUrl, storage: 'url' }] },
+  ];
+  const deduped = deduplicateCatalogArtifacts(dupItems);
+  assert.equal(deduped.length, 3);
+  assert.equal(deduped.some((i) => i.id.startsWith('fld-cat-') || i.id.startsWith('vid-cat-')), false);
+
+  const dupWithUserNote = [
+    ...dupItems,
+    { id: 'fil-user-note', parentId: 'fld-cat-videos-gdi-02-1-daten-und-ganzzahlen', type: 'file', name: 'My Note', htmlContent: '<p>Keep me!</p>', updatedAt: 100 },
+  ];
+  const dedupedSafe = deduplicateCatalogArtifacts(dupWithUserNote);
+  assert.equal(dedupedSafe.some((i) => i.id === 'fil-user-note'), true);
+  assert.equal(dedupedSafe.some((i) => i.id === 'fld-cat-videos-gdi-02-1-daten-und-ganzzahlen'), true);
 });

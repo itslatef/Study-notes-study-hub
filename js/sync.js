@@ -171,6 +171,50 @@ export function isCatalogLessonMatch(folderName, targetLessonName) {
   return fnRom.includes(targetRom) || targetRom.includes(fnRom);
 }
 
+/**
+ * Extract all catalog dismissal tokens for a list of items (works for BOTH `fld-cat-*`/`vid-cat-*`
+ * AND random-ID playlists published by `upload_studyhub.py` via their GitHub release tags).
+ * @param {object[]} items
+ * @returns {string[]}
+ */
+export function extractCatalogDismissalTokens(items) {
+  const tokens = new Set();
+  for (const item of items || []) {
+    if (!item || typeof item !== 'object') continue;
+    if (typeof item.id === 'string') {
+      if (item.id.startsWith('fld-cat-')) {
+        tokens.add(item.id);
+        const slug = item.id.slice('fld-cat-'.length).toLowerCase();
+        if (slug) {
+          tokens.add(`vid-cat-${slug}`);
+          tokens.add(`tag:${slug}`);
+        }
+      } else if (item.id.startsWith('vid-cat-')) {
+        tokens.add(item.id);
+        const slug = item.id.slice('vid-cat-'.length).toLowerCase();
+        if (slug) {
+          tokens.add(`fld-cat-${slug}`);
+          tokens.add(`tag:${slug}`);
+        }
+      }
+    }
+    if (item.type === ITEM_TYPES.PLAYLIST && Array.isArray(item.episodes)) {
+      for (const ep of item.episodes) {
+        const m = String(ep?.url || '').match(/\/releases\/download\/([^/?#]+)\//i);
+        if (m && m[1]) {
+          const slug = decodeURIComponent(m[1]).replace(/[^a-z0-9-]+/gi, '-').toLowerCase();
+          if (slug) {
+            tokens.add(`tag:${slug}`);
+            tokens.add(`fld-cat-${slug}`);
+            tokens.add(`vid-cat-${slug}`);
+          }
+        }
+      }
+    }
+  }
+  return Array.from(tokens);
+}
+
 export async function persistLocalSnapshot() {
   state.purgedIds = sanitizePurgedIds(state.purgedIds);
   await writeLocalState(state.syncKey, {
@@ -295,9 +339,13 @@ export async function unlockEncryptedWorkspace(passphrase, remember = false) {
   return true;
 }
 
+const LEGACY_STARTER_IDS = new Set(['fld-math', 'fld-cs', 'fld-db', 'fil-calculus', 'fil-algo']);
+
 /**
- * Apply a validated remote snapshot (Rule 5: merge ONLY when `hasPendingPush === true`).
- * Uses 3-way merge (`dirtyIds` + `purgedIds` tombstones) so deleted items never resurrect.
+ * Apply a validated remote snapshot (Rule 5: merge ONLY when `hasPendingPush === true`,
+ * or on a one-time legacy v27->v30 upgrade where local has unpushed non-purged items).
+ * Uses tombstone-safe merging (`purgedIds` + `dismissedCatalogIds`) so deleted items never
+ * resurrect and unpushed local notes are NEVER silently dropped.
  */
 export async function applyRemoteSnapshot(
   rawRemoteItems,
@@ -324,8 +372,25 @@ export async function applyRemoteSnapshot(
   }
   state.purgedIds = mergedPurged;
 
-  const shouldMerge = Boolean(state.hasPendingPush);
   const prevItems = state.items;
+  let shouldMerge = Boolean(state.hasPendingPush);
+
+  // One-time upgrade safety: if a legacy v27 device (!lastRev) has local non-starter items
+  // missing from remote and not explicitly purged/dismissed, preserve them cleanly via merge!
+  if (!shouldMerge && !state.lastRev && prevItems.length > 0) {
+    const remoteIds = new Set(remoteItems.map((i) => i.id));
+    const dismissedSet = new Set(mergedDismissed);
+    const hasUnpushedLegacyItems = prevItems.some((item) => {
+      if (!item || !item.id || LEGACY_STARTER_IDS.has(item.id)) return false;
+      if (remoteIds.has(item.id) || dismissedSet.has(item.id)) return false;
+      const purgedAt = Number(mergedPurged[item.id]) || 0;
+      return !(purgedAt > 0 && purgedAt >= (item.updatedAt || 0));
+    });
+    if (hasUnpushedLegacyItems) {
+      shouldMerge = true;
+      state.hasPendingPush = true;
+    }
+  }
 
   if (shouldMerge) {
     state.items = sanitizeItemsList(
@@ -1060,10 +1125,200 @@ export async function pullFromCloud(silent = false) {
 }
 
 /**
- * Sync permanent videos-catalog.json into the workspace (Rule 8):
- * - Scoped to configured `catalogSyncKeys` so personal videos never leak into private rooms
- * - Respects user renames, moves, soft deletions (`deletedAt`), permanent dismissals, AND `purgedIds`
+ * Pure, testable permanent video catalog reconciliation engine (Rule 8):
+ * - Matches active playlists by stable ID OR episode URLs (never creates duplicates)
+ * - Respects soft deletions (`deletedAt`) for BOTH `fld-cat-*`/`vid-cat-*` AND random-ID
+ *   lesson folders / playlists published by `upload_studyhub.py`
+ * - Respects permanent dismissals (`dismissedIds`, including `tag:<slug>`) AND `purgedIds`
  * - Uses Roman-numeral-safe exact lesson matching (`isCatalogLessonMatch`)
+ * @returns {{ changed: boolean, items: object[] }}
+ */
+export function applyVideoCatalogToItems(items, catalog, dismissedIds = [], purgedIds = {}, now = Date.now()) {
+  if (!catalog || !Array.isArray(catalog.series) || !catalog.series.length) {
+    return { changed: false, items };
+  }
+
+  const dismissedSet = new Set(dismissedIds || []);
+  const purgedMap = purgedIds || {};
+  let changed = false;
+
+  for (const entry of catalog.series) {
+    if (!entry || !entry.subject || !entry.lesson || !Array.isArray(entry.episodes) || !entry.episodes.length) {
+      continue;
+    }
+
+    const cleanEpisodes = entry.episodes
+      .map((ep, idx) => sanitizeEpisode(ep, idx + 1))
+      .filter((ep) => ep && ep.url && isSafeHttpUrl(ep.url));
+    if (cleanEpisodes.length === 0) continue;
+
+    const entryUpdated = Number(entry.updatedAt) || now;
+    const plName = String(entry.playlistName || 'Lecture Videos').trim() || 'Lecture Videos';
+
+    const subjNorm = normalizeCatalogName(entry.subject);
+    const subjTarget = CATALOG_SUBJECT_ALIASES[subjNorm] || subjNorm;
+    const stableSubjId = `fld-cat-${subjTarget.replace(/\s+/g, '-')}`;
+    const lesTarget = normalizeCatalogLesson(entry.lesson);
+    const slug = (entry.tag || lesTarget).replace(/[^a-z0-9-]+/gi, '-').toLowerCase();
+    const stableFolderId = `fld-cat-${slug}`;
+    const stablePlId = `vid-cat-${slug}`;
+
+    const entryUrlSet = new Set(cleanEpisodes.map((e) => e.url));
+
+    // 1. Reuse any existing ACTIVE playlist matching stable ID or ANY episode URL
+    let targetPl = items.find(
+      (p) =>
+        p.type === ITEM_TYPES.PLAYLIST &&
+        !p.deletedAt &&
+        (p.id === stablePlId ||
+          (Array.isArray(p.episodes) && p.episodes.some((ep) => ep.url && entryUrlSet.has(ep.url))))
+    );
+
+    if (!targetPl) {
+      // 2. Respect permanent dismissals, purged tombstones, AND trashed items (both stable & random IDs!)
+      const hasDismissedTag = dismissedSet.has(`tag:${slug}`) ||
+        cleanEpisodes.some((ep) => {
+          const m = String(ep.url || '').match(/\/releases\/download\/([^/?#]+)\//i);
+          return m && m[1] && dismissedSet.has(`tag:${decodeURIComponent(m[1]).replace(/[^a-z0-9-]+/gi, '-').toLowerCase()}`);
+        });
+
+      const hasTrashedMatchingSeries = items.some(
+        (it) =>
+          Boolean(it.deletedAt) &&
+          (it.id === stableFolderId ||
+            it.id === stablePlId ||
+            (it.type === ITEM_TYPES.PLAYLIST &&
+              Array.isArray(it.episodes) &&
+              it.episodes.some((ep) => ep.url && entryUrlSet.has(ep.url))))
+      );
+
+      const deletedOrDismissed =
+        dismissedSet.has(stableFolderId) ||
+        dismissedSet.has(stablePlId) ||
+        dismissedSet.has(stableSubjId) ||
+        hasDismissedTag ||
+        Boolean(purgedMap[stableFolderId] || purgedMap[stablePlId] || purgedMap[stableSubjId]) ||
+        hasTrashedMatchingSeries;
+
+      if (deletedOrDismissed) continue;
+
+      // 3. Find matching root subject folder (also honor trashed root subject folder)
+      const matchesSubject = (f) => {
+        const fn = normalizeCatalogName(f.name);
+        if (fn === subjTarget || (CATALOG_SUBJECT_ALIASES[fn] || fn) === subjTarget) return true;
+        return fn.length >= 3 && subjTarget.length >= 3 && (fn.includes(subjTarget) || subjTarget.includes(fn));
+      };
+
+      const roots = items.filter((i) => i.type === ITEM_TYPES.FOLDER && !i.parentId && !i.deletedAt);
+      let subjFolder =
+        roots.find((f) => {
+          const fn = normalizeCatalogName(f.name);
+          return fn === subjTarget || (CATALOG_SUBJECT_ALIASES[fn] || fn) === subjTarget;
+        }) || roots.find(matchesSubject);
+
+      if (!subjFolder) {
+        const trashedSubject = items.some(
+          (i) => i.type === ITEM_TYPES.FOLDER && !i.parentId && i.deletedAt && matchesSubject(i)
+        );
+        if (trashedSubject) continue;
+
+        subjFolder = {
+          id: stableSubjId,
+          parentId: null,
+          type: ITEM_TYPES.FOLDER,
+          name: entry.subject,
+          color: '#6c72b8',
+          icon: '',
+          htmlContent: '',
+          createdAt: entryUpdated,
+          updatedAt: entryUpdated,
+        };
+        items.push(subjFolder);
+        changed = true;
+      }
+
+      // 4. Find matching active lesson folder; NEVER create duplicate if user trashed a matching lesson folder!
+      const children = items.filter(
+        (i) => i.type === ITEM_TYPES.FOLDER && i.parentId === subjFolder.id && !i.deletedAt
+      );
+      let lessonFolder =
+        children.find((f) => normalizeCatalogLesson(f.name) === lesTarget) ||
+        children.find((f) => isCatalogLessonMatch(f.name, entry.lesson));
+
+      if (!lessonFolder) {
+        const hasTrashedLessonFolder = items.some(
+          (f) =>
+            f.type === ITEM_TYPES.FOLDER &&
+            f.parentId === subjFolder.id &&
+            Boolean(f.deletedAt) &&
+            (f.id === stableFolderId ||
+              normalizeCatalogLesson(f.name) === lesTarget ||
+              isCatalogLessonMatch(f.name, entry.lesson))
+        );
+        if (hasTrashedLessonFolder) continue;
+
+        lessonFolder = {
+          id: stableFolderId,
+          parentId: subjFolder.id,
+          type: ITEM_TYPES.FOLDER,
+          name: entry.lesson,
+          color: '#3e8e8b',
+          icon: '',
+          htmlContent: '',
+          createdAt: entryUpdated,
+          updatedAt: entryUpdated,
+        };
+        items.push(lessonFolder);
+        changed = true;
+      }
+
+      // 5. Find or create playlist under lessonFolder (skip if user trashed a matching playlist here)
+      const hasTrashedPlaylistHere = items.some(
+        (i) =>
+          i.type === ITEM_TYPES.PLAYLIST &&
+          i.parentId === lessonFolder.id &&
+          Boolean(i.deletedAt) &&
+          (i.id === stablePlId || (i.name || '').trim().toLowerCase() === plName.toLowerCase())
+      );
+      if (hasTrashedPlaylistHere) continue;
+
+      const existingPls = items.filter(
+        (i) => i.type === ITEM_TYPES.PLAYLIST && i.parentId === lessonFolder.id && !i.deletedAt
+      );
+      targetPl =
+        existingPls.find((p) => (p.name || '').trim().toLowerCase() === plName.toLowerCase()) ||
+        existingPls.find((p) => !Array.isArray(p.episodes) || p.episodes.length === 0);
+
+      if (!targetPl) {
+        targetPl = {
+          id: stablePlId,
+          parentId: lessonFolder.id,
+          type: ITEM_TYPES.PLAYLIST,
+          name: plName,
+          episodes: cleanEpisodes,
+          order: 0,
+          createdAt: entryUpdated,
+          updatedAt: entryUpdated,
+        };
+        items.push(targetPl);
+        changed = true;
+        continue;
+      }
+    }
+
+    const existingUrls = new Set((targetPl.episodes || []).map((e) => e.url).filter(Boolean));
+    const missingEps = cleanEpisodes.filter((e) => e.url && !existingUrls.has(e.url));
+    if (missingEps.length > 0) {
+      targetPl.episodes = [...(targetPl.episodes || []), ...missingEps];
+      changed = true;
+    }
+  }
+
+  return { changed, items };
+}
+
+/**
+ * Sync permanent videos-catalog.json into the workspace (Rule 8).
  */
 export async function syncPermanentVideoCatalog() {
   if (!APP_CONFIG.catalogUrls.length) return false;
@@ -1094,132 +1349,14 @@ export async function syncPermanentVideoCatalog() {
 
   if (!catalog || !catalog.series.length) return false;
 
-  const dismissedSet = new Set(state.dismissedCatalogIds || []);
-  const purgedMap = state.purgedIds || {};
-  let changed = false;
   const now = Date.now();
-
-  for (const entry of catalog.series) {
-    if (!entry || !entry.subject || !entry.lesson || !Array.isArray(entry.episodes) || !entry.episodes.length) {
-      continue;
-    }
-
-    const cleanEpisodes = entry.episodes
-      .map((ep, idx) => sanitizeEpisode(ep, idx + 1))
-      .filter((ep) => ep && ep.url && isSafeHttpUrl(ep.url));
-    if (cleanEpisodes.length === 0) continue;
-
-    const entryUpdated = Number(entry.updatedAt) || now;
-    const plName = String(entry.playlistName || 'Lecture Videos').trim() || 'Lecture Videos';
-
-    const subjNorm = normalizeCatalogName(entry.subject);
-    const subjTarget = CATALOG_SUBJECT_ALIASES[subjNorm] || subjNorm;
-    const stableSubjId = `fld-cat-${subjTarget.replace(/\s+/g, '-')}`;
-    const lesTarget = normalizeCatalogLesson(entry.lesson);
-    const slug = (entry.tag || lesTarget).replace(/[^a-z0-9-]+/gi, '-').toLowerCase();
-    const stableFolderId = `fld-cat-${slug}`;
-    const stablePlId = `vid-cat-${slug}`;
-
-    const entryUrlSet = new Set(cleanEpisodes.map((e) => e.url));
-
-    let targetPl = state.items.find(
-      (p) =>
-        p.type === ITEM_TYPES.PLAYLIST &&
-        !p.deletedAt &&
-        (p.id === stablePlId ||
-          (Array.isArray(p.episodes) && p.episodes.some((ep) => ep.url && entryUrlSet.has(ep.url))))
-    );
-
-    if (!targetPl) {
-      const deletedOrDismissed =
-        dismissedSet.has(stableFolderId) ||
-        dismissedSet.has(stablePlId) ||
-        dismissedSet.has(stableSubjId) ||
-        Boolean(purgedMap[stableFolderId] || purgedMap[stablePlId] || purgedMap[stableSubjId]) ||
-        state.items.some((f) => (f.id === stableFolderId || f.id === stablePlId) && f.deletedAt);
-      if (deletedOrDismissed) continue;
-
-      const roots = state.items.filter((i) => i.type === ITEM_TYPES.FOLDER && !i.parentId && !i.deletedAt);
-      let subjFolder =
-        roots.find((f) => {
-          const fn = normalizeCatalogName(f.name);
-          return fn === subjTarget || (CATALOG_SUBJECT_ALIASES[fn] || fn) === subjTarget;
-        }) ||
-        roots.find((f) => {
-          const fn = normalizeCatalogName(f.name);
-          return fn.length >= 3 && subjTarget.length >= 3 && (fn.includes(subjTarget) || subjTarget.includes(fn));
-        });
-
-      if (!subjFolder) {
-        subjFolder = {
-          id: stableSubjId,
-          parentId: null,
-          type: ITEM_TYPES.FOLDER,
-          name: entry.subject,
-          color: '#6c72b8',
-          icon: '',
-          htmlContent: '',
-          createdAt: entryUpdated,
-          updatedAt: entryUpdated,
-        };
-        state.items.push(subjFolder);
-        changed = true;
-      }
-
-      const children = state.items.filter(
-        (i) => i.type === ITEM_TYPES.FOLDER && i.parentId === subjFolder.id && !i.deletedAt
-      );
-      let lessonFolder =
-        children.find((f) => normalizeCatalogLesson(f.name) === lesTarget) ||
-        children.find((f) => isCatalogLessonMatch(f.name, entry.lesson));
-
-      if (!lessonFolder) {
-        lessonFolder = {
-          id: stableFolderId,
-          parentId: subjFolder.id,
-          type: ITEM_TYPES.FOLDER,
-          name: entry.lesson,
-          color: '#3e8e8b',
-          icon: '',
-          htmlContent: '',
-          createdAt: entryUpdated,
-          updatedAt: entryUpdated,
-        };
-        state.items.push(lessonFolder);
-        changed = true;
-      }
-
-      const existingPls = state.items.filter(
-        (i) => i.type === ITEM_TYPES.PLAYLIST && i.parentId === lessonFolder.id && !i.deletedAt
-      );
-      targetPl =
-        existingPls.find((p) => (p.name || '').trim().toLowerCase() === plName.toLowerCase()) ||
-        existingPls.find((p) => !Array.isArray(p.episodes) || p.episodes.length === 0);
-
-      if (!targetPl) {
-        targetPl = {
-          id: stablePlId,
-          parentId: lessonFolder.id,
-          type: ITEM_TYPES.PLAYLIST,
-          name: plName,
-          episodes: cleanEpisodes,
-          order: 0,
-          createdAt: entryUpdated,
-          updatedAt: entryUpdated,
-        };
-        state.items.push(targetPl);
-        changed = true;
-        continue;
-      }
-    }
-
-    const existingUrls = new Set((targetPl.episodes || []).map((e) => e.url).filter(Boolean));
-    const missingEps = cleanEpisodes.filter((e) => e.url && !existingUrls.has(e.url));
-    if (missingEps.length > 0) {
-      targetPl.episodes = [...(targetPl.episodes || []), ...missingEps];
-      changed = true;
-    }
-  }
+  const { changed } = applyVideoCatalogToItems(
+    state.items,
+    catalog,
+    state.dismissedCatalogIds,
+    state.purgedIds,
+    now
+  );
 
   if (changed) {
     state.updatedAt = Math.max(state.updatedAt || 0, Number(catalog.updatedAt) || now);

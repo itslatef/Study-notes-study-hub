@@ -544,9 +544,9 @@ export function renderSecurityPosture() {
       text: entropy.level === 'strong' ? '128-bit High Entropy' : entropy.label,
     },
     {
-      label: 'Document Sandbox & CSP Isolation',
+      label: 'Document Sandbox Isolation',
       ok: true,
-      text: 'Strict (No allow-same-origin)',
+      text: 'Strict (Opaque Origin · No allow-same-origin)',
     },
     {
       label: 'Transport Layer Security',

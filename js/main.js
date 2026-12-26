@@ -85,6 +85,7 @@ import {
   updateSyncConfiguration,
   unlockEncryptedWorkspace,
   persistLocalSnapshot,
+  extractCatalogDismissalTokens,
 } from './sync.js';
 import { uploadVideosBatchToGoogleDrive } from './uploader.js';
 import { showToast, confirmDialog } from './ui/toast.js';
@@ -170,6 +171,7 @@ function expandAncestors(folderId) {
 function purgeExpiredTrashWithCleanup() {
   const res = computePurgedTrash(state.items, Date.now());
   if (!res.changed) return false;
+  recordCatalogDismissals(res.purged);
   recordPurgedItems(res.purged.map((i) => i.id));
   state.items = res.items;
   if (res.removedBlobIds.length > 0) {
@@ -243,11 +245,9 @@ function lockVaultNow() {
 }
 
 function recordCatalogDismissals(itemsToPurge) {
-  const catalogIds = itemsToPurge
-    .map((i) => i.id)
-    .filter((id) => typeof id === 'string' && (id.startsWith('fld-cat-') || id.startsWith('vid-cat-')));
-  if (catalogIds.length > 0) {
-    state.dismissedCatalogIds = Array.from(new Set([...(state.dismissedCatalogIds || []), ...catalogIds]));
+  const tokens = extractCatalogDismissalTokens(itemsToPurge);
+  if (tokens.length > 0) {
+    state.dismissedCatalogIds = Array.from(new Set([...(state.dismissedCatalogIds || []), ...tokens]));
   }
 }
 
@@ -329,7 +329,9 @@ async function restoreItemFromTrash(itemId) {
   });
   markItemsDirty([...idsToRestore]);
 
-  state.dismissedCatalogIds = (state.dismissedCatalogIds || []).filter((id) => !idsToRestore.has(id));
+  const restoredItems = state.items.filter((i) => idsToRestore.has(i.id));
+  const restoredTokens = new Set([...idsToRestore, ...extractCatalogDismissalTokens(restoredItems)]);
+  state.dismissedCatalogIds = (state.dismissedCatalogIds || []).filter((id) => !restoredTokens.has(id));
 
   renderAll();
   showToast(`Restored "${target.name}"`, 'success');
@@ -2033,12 +2035,23 @@ function bindEventListeners() {
     });
     if (!ok) return;
 
+    const now = Date.now();
     const byId = new Map(state.items.map((i) => [i.id, i]));
-    for (const item of items) byId.set(item.id, item);
+    const importedIds = new Set();
+    for (const item of items) {
+      const restored = { ...item, updatedAt: Math.max(now, Number(item.updatedAt) || 0) };
+      byId.set(restored.id, restored);
+      importedIds.add(restored.id);
+    }
     state.items = sanitizeItemsList(Array.from(byId.values()));
-    state.dismissedCatalogIds = Array.from(new Set([...(state.dismissedCatalogIds || []), ...dismissedCatalogIds]));
-    state.purgedIds = sanitizePurgedIds({ ...state.purgedIds, ...purgedIds });
-    markItemsDirty(items.map((i) => i.id));
+    const importedTokens = new Set([...importedIds, ...extractCatalogDismissalTokens(items)]);
+    state.dismissedCatalogIds = Array.from(
+      new Set([...(state.dismissedCatalogIds || []), ...dismissedCatalogIds])
+    ).filter((id) => !importedTokens.has(id));
+    const nextPurged = sanitizePurgedIds({ ...state.purgedIds, ...purgedIds });
+    for (const id of importedIds) delete nextPurged[id];
+    state.purgedIds = nextPurged;
+    markItemsDirty([...importedIds]);
     closeCloudModal(true);
     renderAll();
     showToast(`Imported ${items.length} items from backup`, 'success');

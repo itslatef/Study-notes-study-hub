@@ -448,12 +448,76 @@ function mergePlaylistEpisodes(localEps = [], remoteEps = []) {
 }
 
 /**
- * Merge local unsynced mutations with remote snapshot (invoked ONLY when `hasPendingPush === true`).
+ * Remove strictly redundant auto-generated catalog clones (`vid-cat-*` / empty `fld-cat-*`)
+ * when an active non-catalog playlist already covers 100% of the same episode URLs.
+ * NEVER touches user files, links, non-catalog items, or any `fld-cat-*` folder that
+ * still contains user notes, links, subfolders, or unique playlists.
+ */
+export function deduplicateCatalogArtifacts(items) {
+  const list = Array.isArray(items) ? items : [];
+  const activeNonCatUrls = new Set();
+  for (const it of list) {
+    if (
+      it &&
+      !it.deletedAt &&
+      it.type === ITEM_TYPES.PLAYLIST &&
+      typeof it.id === 'string' &&
+      !it.id.startsWith('vid-cat-') &&
+      Array.isArray(it.episodes)
+    ) {
+      for (const ep of it.episodes) {
+        if (ep?.url) activeNonCatUrls.add(ep.url);
+      }
+    }
+  }
+  if (activeNonCatUrls.size === 0) return list;
+
+  const redundantIds = new Set();
+  for (const it of list) {
+    if (
+      it &&
+      !it.deletedAt &&
+      it.type === ITEM_TYPES.PLAYLIST &&
+      typeof it.id === 'string' &&
+      it.id.startsWith('vid-cat-') &&
+      Array.isArray(it.episodes) &&
+      it.episodes.length > 0 &&
+      it.episodes.every((ep) => ep?.url && activeNonCatUrls.has(ep.url))
+    ) {
+      redundantIds.add(it.id);
+    }
+  }
+  if (redundantIds.size === 0) return list;
+
+  const candidateFolderIds = new Set();
+  for (const it of list) {
+    if (redundantIds.has(it.id) && it.parentId && String(it.parentId).startsWith('fld-cat-')) {
+      candidateFolderIds.add(it.parentId);
+    }
+  }
+  for (const fid of candidateFolderIds) {
+    const folder = list.find((i) => i.id === fid && !i.deletedAt && i.type === ITEM_TYPES.FOLDER);
+    if (!folder) continue;
+    const hasOtherChildren = list.some(
+      (child) => child.parentId === fid && !redundantIds.has(child.id)
+    );
+    if (!hasOtherChildren) {
+      redundantIds.add(fid);
+    }
+  }
+
+  return list.filter((it) => !redundantIds.has(it.id));
+}
+
+/**
+ * Merge local unsynced mutations with remote snapshot (invoked ONLY when `hasPendingPush === true`
+ * or on a one-time legacy v27->v30 migration).
  * Supports BOTH legacy 3rd-arg `dismissedIds: string[]` AND full 3-way merge options:
  * `{ dismissedIds, dirtyIds, purgedIds }`.
  * - Permanently purged tombstones (`purgedIds`) NEVER resurrect deleted items.
- * - Untouched local items removed remotely stay deleted when `dirtyIds` is provided.
+ * - NEVER silently drops unpushed local items missing from `dirtyIds` (zero data loss across upgrades).
  * - Concurrent playlist edits union episodes cleanly.
+ * - Strictly collapses redundant `fld-cat-*` / `vid-cat-*` duplicates covered by active playlists.
  */
 export function mergeItemLists(localItems, remoteItems, dismissedOrOpts = []) {
   const isOpts = dismissedOrOpts && !Array.isArray(dismissedOrOpts) && typeof dismissedOrOpts === 'object';
@@ -468,12 +532,10 @@ export function mergeItemLists(localItems, remoteItems, dismissedOrOpts = []) {
     return purgedAt > 0 && purgedAt >= (item.updatedAt || 0);
   };
 
-  const remoteById = new Map();
   const byId = new Map();
 
   for (const item of remoteItems || []) {
     if (!isPurged(item)) {
-      remoteById.set(item.id, item);
       byId.set(item.id, item);
     }
   }
@@ -482,16 +544,15 @@ export function mergeItemLists(localItems, remoteItems, dismissedOrOpts = []) {
     if (isPurged(item)) continue;
     const existing = byId.get(item.id);
     if (!existing) {
-      // If we track dirtyIds and this item was NOT locally touched yet vanished remotely, honor remote purge!
-      if (dirtySet && dirtySet.size > 0 && !dirtySet.has(item.id)) {
-        continue;
-      }
+      // Preserve local unpushed item unless explicitly recorded in `purgedIds` or `dismissedIds`!
       byId.set(item.id, item);
       continue;
     }
 
+    const localUpdated = item.updatedAt || 0;
+    const remoteUpdated = existing.updatedAt || 0;
     const localIsDirty = dirtySet ? dirtySet.has(item.id) : true;
-    if (localIsDirty && (item.updatedAt || 0) >= (existing.updatedAt || 0)) {
+    if (localUpdated > remoteUpdated || (localIsDirty && localUpdated >= remoteUpdated)) {
       if (item.type === ITEM_TYPES.PLAYLIST && existing.type === ITEM_TYPES.PLAYLIST) {
         byId.set(item.id, {
           ...item,
@@ -503,7 +564,7 @@ export function mergeItemLists(localItems, remoteItems, dismissedOrOpts = []) {
     }
   }
 
-  return Array.from(byId.values());
+  return deduplicateCatalogArtifacts(Array.from(byId.values()));
 }
 
 /**
