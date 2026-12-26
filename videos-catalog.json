@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1798298227543,
+  "updatedAt": 1798304745091,
   "series": [
     {
       "tag": "videos-gdi-02-1-daten-und-ganzzahlen",
@@ -809,6 +809,79 @@
           "title": "video_08_ableitungsregeln_training_teil_2_uebung_24_klausur_finale",
           "fileName": "video_08_ableitungsregeln_training_teil_2_uebung_24_klausur_finale.mp4",
           "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-7-differentialrechnung-i/video_08_ableitungsregeln_training_teil_2_uebung_24_klausur_finale.mp4",
+          "storage": "url"
+        }
+      ]
+    },
+    {
+      "tag": "videos-mathe3-8-differentialrechnung-ii",
+      "subject": "Mathe3",
+      "lesson": "8-Differentialrechnung II",
+      "playlistName": "Lecture Videos",
+      "updatedAt": 1798304745091,
+      "episodes": [
+        {
+          "id": "ep-videos-mathe3-8-differentialrechnung-ii-1",
+          "number": 1,
+          "title": "video_01_lokale_extrema_stationaere_punkte_sattelpunkte",
+          "fileName": "video_01_lokale_extrema_stationaere_punkte_sattelpunkte.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-8-differentialrechnung-ii/video_01_lokale_extrema_stationaere_punkte_sattelpunkte.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-8-differentialrechnung-ii-2",
+          "number": 2,
+          "title": "video_02_extremwertaufgaben_meistern_umfang_laufbahn",
+          "fileName": "video_02_extremwertaufgaben_meistern_umfang_laufbahn.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-8-differentialrechnung-ii/video_02_extremwertaufgaben_meistern_umfang_laufbahn.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-8-differentialrechnung-ii-3",
+          "number": 3,
+          "title": "video_03_satz_von_rolle_mittelwertsatz_monotoniekriterien",
+          "fileName": "video_03_satz_von_rolle_mittelwertsatz_monotoniekriterien.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-8-differentialrechnung-ii/video_03_satz_von_rolle_mittelwertsatz_monotoniekriterien.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-8-differentialrechnung-ii-4",
+          "number": 4,
+          "title": "video_04_extremwertkriterium_mit_1_ableitung_klausurtraining",
+          "fileName": "video_04_extremwertkriterium_mit_1_ableitung_klausurtraining.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-8-differentialrechnung-ii/video_04_extremwertkriterium_mit_1_ableitung_klausurtraining.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-8-differentialrechnung-ii-5",
+          "number": 5,
+          "title": "video_05_hoehere_ableitungen_f_kriterium_induktion",
+          "fileName": "video_05_hoehere_ableitungen_f_kriterium_induktion.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-8-differentialrechnung-ii/video_05_hoehere_ableitungen_f_kriterium_induktion.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-8-differentialrechnung-ii-6",
+          "number": 6,
+          "title": "video_06_konvexitaet_konkavitaet_komplette_kurvendiskussion",
+          "fileName": "video_06_konvexitaet_konkavitaet_komplette_kurvendiskussion.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-8-differentialrechnung-ii/video_06_konvexitaet_konkavitaet_komplette_kurvendiskussion.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-8-differentialrechnung-ii-7",
+          "number": 7,
+          "title": "video_07_ableitungs_training_i_dreifach_produkt_kettenregel_boost",
+          "fileName": "video_07_ableitungs_training_i_dreifach_produkt_kettenregel_boost.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-8-differentialrechnung-ii/video_07_ableitungs_training_i_dreifach_produkt_kettenregel_boost.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-8-differentialrechnung-ii-8",
+          "number": 8,
+          "title": "video_08_ableitungs_training_ii_kettenregel_quotientenregel_potenzreihen",
+          "fileName": "video_08_ableitungs_training_ii_kettenregel_quotientenregel_potenzreihen.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-8-differentialrechnung-ii/video_08_ableitungs_training_ii_kettenregel_quotientenregel_potenzreihen.mp4",
           "storage": "url"
         }
       ]
