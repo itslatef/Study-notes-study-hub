@@ -1,5 +1,5 @@
 {
-  "updatedAt": 1798178349740,
+  "updatedAt": 1798258923819,
   "series": [
     {
       "tag": "videos-gdi-02-1-daten-und-ganzzahlen",
@@ -663,6 +663,79 @@
           "title": "video_06_einseitige_grenzwerte_stetigkeit_mit_parametern",
           "fileName": "video_06_einseitige_grenzwerte_stetigkeit_mit_parametern.mp4",
           "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-5-stetigkeit-und-grenzwerte-i/video_06_einseitige_grenzwerte_stetigkeit_mit_parametern.mp4",
+          "storage": "url"
+        }
+      ]
+    },
+    {
+      "tag": "videos-mathe3-6-stetigkeit-und-grenzwerte-ii",
+      "subject": "Mathe3",
+      "lesson": "6-Stetigkeit und Grenzwerte II",
+      "playlistName": "Lecture Videos",
+      "updatedAt": 1798258923819,
+      "episodes": [
+        {
+          "id": "ep-videos-mathe3-6-stetigkeit-und-grenzwerte-ii-1",
+          "number": 1,
+          "title": "video_01_nullstellensatz_bisektion_und_zwischenwertsatz",
+          "fileName": "video_01_nullstellensatz_bisektion_und_zwischenwertsatz.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-6-stetigkeit-und-grenzwerte-ii/video_01_nullstellensatz_bisektion_und_zwischenwertsatz.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-6-stetigkeit-und-grenzwerte-ii-2",
+          "number": 2,
+          "title": "video_02_nullstellensatz_und_bisektion_im_klausur_training",
+          "fileName": "video_02_nullstellensatz_und_bisektion_im_klausur_training.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-6-stetigkeit-und-grenzwerte-ii/video_02_nullstellensatz_und_bisektion_im_klausur_training.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-6-stetigkeit-und-grenzwerte-ii-3",
+          "number": 3,
+          "title": "video_03_beschraenktheit_extrema_und_der_satz_vom_maximum_und_minimum",
+          "fileName": "video_03_beschraenktheit_extrema_und_der_satz_vom_maximum_und_minimum.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-6-stetigkeit-und-grenzwerte-ii/video_03_beschraenktheit_extrema_und_der_satz_vom_maximum_und_minimum.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-6-stetigkeit-und-grenzwerte-ii-4",
+          "number": 4,
+          "title": "video_04_satz_vom_maximum_und_minimum_im_klausur_training",
+          "fileName": "video_04_satz_vom_maximum_und_minimum_im_klausur_training.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-6-stetigkeit-und-grenzwerte-ii/video_04_satz_vom_maximum_und_minimum_im_klausur_training.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-6-stetigkeit-und-grenzwerte-ii-5",
+          "number": 5,
+          "title": "video_05_punktweise_und_gleichmaessige_konvergenz_von_funktionenfolgen",
+          "fileName": "video_05_punktweise_und_gleichmaessige_konvergenz_von_funktionenfolgen.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-6-stetigkeit-und-grenzwerte-ii/video_05_punktweise_und_gleichmaessige_konvergenz_von_funktionenfolgen.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-6-stetigkeit-und-grenzwerte-ii-6",
+          "number": 6,
+          "title": "video_06_gleichmaessige_konvergenz_im_klausur_training_uebung_20_21",
+          "fileName": "video_06_gleichmaessige_konvergenz_im_klausur_training_uebung_20_21.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-6-stetigkeit-und-grenzwerte-ii/video_06_gleichmaessige_konvergenz_im_klausur_training_uebung_20_21.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-6-stetigkeit-und-grenzwerte-ii-7",
+          "number": 7,
+          "title": "video_07_hausuebung_18_funktionenfolge_archimedisches_prinzip_und_stetigkeits_tri",
+          "fileName": "video_07_hausuebung_18_funktionenfolge_archimedisches_prinzip_und_stetigkeits_tri.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-6-stetigkeit-und-grenzwerte-ii/video_07_hausuebung_18_funktionenfolge_archimedisches_prinzip_und_stetigkeits_tri.mp4",
+          "storage": "url"
+        },
+        {
+          "id": "ep-videos-mathe3-6-stetigkeit-und-grenzwerte-ii-8",
+          "number": 8,
+          "title": "video_08_monotone_funktionen_umkehrsatz_logarithmus_und_allgemeine_potenz",
+          "fileName": "video_08_monotone_funktionen_umkehrsatz_logarithmus_und_allgemeine_potenz.mp4",
+          "url": "https://github.com/itslatef/Study-notes-study-hub/releases/download/videos-mathe3-6-stetigkeit-und-grenzwerte-ii/video_08_monotone_funktionen_umkehrsatz_logarithmus_und_allgemeine_potenz.mp4",
           "storage": "url"
         }
       ]
