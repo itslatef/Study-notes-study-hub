@@ -30,7 +30,8 @@ export const SORT_MODES = Object.freeze({
 });
 
 export const SYNC_PROVIDERS = Object.freeze({
-  NTFY: 'ntfy',
+  CLOUD: 'cloud',
+  NTFY: 'cloud', // Seamless migration alias (ntfy.sh blocks cross-origin browser writes with 40399)
   GITHUB: 'github',
   FIREBASE: 'firebase',
   CUSTOM: 'custom',

@@ -74,10 +74,13 @@ function resolveInitialSyncKey() {
 
 function resolveInitialProvider() {
   const stored = safeLocalGet('sn_sync_provider', '').trim();
-  if (Object.values(SYNC_PROVIDERS).includes(stored)) return stored;
+  if (stored === 'ntfy' || stored === 'cloud') return SYNC_PROVIDERS.CLOUD;
+  if (stored === SYNC_PROVIDERS.GITHUB || stored === SYNC_PROVIDERS.FIREBASE || stored === SYNC_PROVIDERS.CUSTOM) {
+    return stored;
+  }
   // Seamless migration: if user had a Firebase URL configured in v27, default to firebase
   if (safeLocalGet('sn_firebase_url', '').trim()) return SYNC_PROVIDERS.FIREBASE;
-  return SYNC_PROVIDERS.NTFY;
+  return SYNC_PROVIDERS.CLOUD;
 }
 
 function resolveInitialTheme() {

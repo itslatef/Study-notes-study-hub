@@ -440,7 +440,7 @@ export function closeMoveModal(preferReplace = false) {
 }
 
 /* ==================== 5. 4-TAB WORKSPACE SETTINGS CENTER ==================== */
-let selectedProviderDraft = SYNC_PROVIDERS.NTFY;
+let selectedProviderDraft = SYNC_PROVIDERS.CLOUD;
 
 export function getSelectedProviderDraft() {
   return selectedProviderDraft;
@@ -461,9 +461,10 @@ export function setSettingsTab(tab = 'sync') {
 }
 
 export function setSyncProviderDraft(provider) {
-  selectedProviderDraft = Object.values(SYNC_PROVIDERS).includes(provider)
-    ? provider
-    : SYNC_PROVIDERS.NTFY;
+  const normalized = provider === 'ntfy' ? SYNC_PROVIDERS.CLOUD : provider;
+  selectedProviderDraft = Object.values(SYNC_PROVIDERS).includes(normalized)
+    ? normalized
+    : SYNC_PROVIDERS.CLOUD;
 
   document.querySelectorAll('#syncProviderGrid [data-pick-provider]').forEach((btn) => {
     btn.classList.toggle('is-selected', btn.getAttribute('data-pick-provider') === selectedProviderDraft);
@@ -481,9 +482,7 @@ export function renderSyncHealthDiagnostics() {
   const logEl = document.getElementById('syncTelemetryLog');
 
   if (statusEl) {
-    const conn = state.syncProvider === SYNC_PROVIDERS.NTFY
-      ? (state.sseConnected ? 'Live SSE' : 'Adaptive Poll')
-      : getProviderDisplayName();
+    const conn = getProviderDisplayName();
     statusEl.textContent = state.lastSyncError
       ? `Warning: ${state.lastSyncError.slice(0, 44)}`
       : `${state.syncLabel} · ${conn}`;
@@ -494,16 +493,9 @@ export function renderSyncHealthDiagnostics() {
       : 'Not yet synced';
   }
   if (expiryEl) {
-    if (state.syncProvider !== SYNC_PROVIDERS.NTFY) {
-      expiryEl.textContent = 'Permanent (Zero Expiry)';
-    } else if (state.cloudAttachmentExpiresAt) {
-      const minsLeft = Math.max(0, Math.round((state.cloudAttachmentExpiresAt - Date.now()) / 60000));
-      expiryEl.textContent = minsLeft > 0
-        ? `Renews automatically (${Math.floor(minsLeft / 60)}h ${minsLeft % 60}m left)`
-        : 'Refreshing relay snapshot...';
-    } else {
-      expiryEl.textContent = 'Auto-renewal enabled (3h relay)';
-    }
+    expiryEl.textContent = state.syncProvider === SYNC_PROVIDERS.CLOUD
+      ? 'Permanent · GZIP + 10s Live Poll'
+      : 'Permanent (Zero Expiry)';
   }
   if (pendingEl) {
     pendingEl.textContent = state.hasPendingPush

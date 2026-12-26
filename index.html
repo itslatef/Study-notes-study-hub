@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com https://drive.google.com blob: data:; connect-src 'self' https://ntfy.sh https://raw.githubusercontent.com https://api.github.com https://*.firebaseio.com https://*.firebasedatabase.app https://script.google.com https://script.googleusercontent.com https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'self';" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' blob: https:; frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com https://drive.google.com blob: data:; connect-src 'self' https://textdb.dev https://ntfy.sh https://raw.githubusercontent.com https://api.github.com https://*.firebaseio.com https://*.firebasedatabase.app https://script.google.com https://script.googleusercontent.com https: http://localhost:* http://127.0.0.1:*; object-src 'none'; base-uri 'self'; form-action 'self';" />
   <meta name="theme-color" content="#0c0d10" />
   <meta name="description" content="Folio — End-to-end encrypted, offline-first academic knowledge archive, interactive note studio, and lecture video vault." />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -16,8 +16,8 @@
   <link rel="icon" type="image/png" href="icon-192.png" />
   <link rel="apple-touch-icon" href="icon-192.png" />
   <title>Folio — Knowledge &amp; Lecture Vault</title>
-  <link rel="stylesheet" href="css/tokens.css?v=28" />
-  <link rel="stylesheet" href="css/app.css?v=28" />
+  <link rel="stylesheet" href="css/tokens.css?v=29" />
+  <link rel="stylesheet" href="css/app.css?v=29" />
 </head>
 <body>
 
@@ -88,7 +88,7 @@
             <span id="syncDot" class="status-dot"></span>
             <div class="sync-footer-meta">
               <div id="syncStatusText" class="sync-footer-title">Initializing...</div>
-              <div id="syncKeyLabel" class="sync-footer-key">ntfy Relay</div>
+              <div id="syncKeyLabel" class="sync-footer-key">Folio Cloud</div>
             </div>
           </div>
           <span id="syncSecurityBadge" class="security-pill security-pill--standard">
@@ -520,11 +520,11 @@
           <div>
             <span class="field-label">Cloud Sync Provider</span>
             <div id="syncProviderGrid" class="provider-grid">
-              <button type="button" data-pick-provider="ntfy" class="provider-card is-selected">
+              <button type="button" data-pick-provider="cloud" class="provider-card is-selected">
                 <span class="nav-icon--accent" data-icon="activity" data-icon-class="icon icon--sm"></span>
                 <div>
-                  <div class="provider-card__title">ntfy Instant Relay</div>
-                  <div class="provider-card__desc">Zero-setup live SSE + auto-renewal keepalive</div>
+                  <div class="provider-card__title">Folio Cloud</div>
+                  <div class="provider-card__desc">Zero-setup permanent sync · GZIP compressed</div>
                 </div>
               </button>
               <button type="button" data-pick-provider="github" class="provider-card">
@@ -744,7 +744,7 @@
         </div>
 
         <div class="settings-foot">
-          <span class="field-hint" style="margin:0;">Folio v28 · Offline-First Architecture</span>
+          <span class="field-hint" style="margin:0;">Folio v29 · Offline-First Architecture</span>
           <div class="bulk-bar__group">
             <button type="button" id="cancelCloudBtn" class="btn btn--ghost btn--sm">Close</button>
             <button type="submit" class="btn btn--primary btn--sm">Save &amp; Sync</button>
@@ -1042,6 +1042,6 @@
   <!-- Non-blocking Toast Notification Stack -->
   <div id="toastContainer" class="toast-container" aria-live="polite" aria-atomic="true"></div>
 
-  <script type="module" src="js/main.js?v=28"></script>
+  <script type="module" src="js/main.js?v=29"></script>
 </body>
 </html>

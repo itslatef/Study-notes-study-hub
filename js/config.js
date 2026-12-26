@@ -11,8 +11,8 @@
 export const APP_CONFIG = Object.freeze({
   appName: 'Folio',
   appSubtitle: 'Knowledge & Lecture Vault',
-  version: 'v28',
-  cacheName: 'sn-study-hub-v28',
+  version: 'v29',
+  cacheName: 'sn-study-hub-v29',
 
   // Preserves existing owner workspace seamlessly. Set to '' for multi-tenant commercial builds.
   defaultSyncKey: 'sn-study-hub-itslatef-v1',
@@ -25,8 +25,10 @@ export const APP_CONFIG = Object.freeze({
   ]),
 
   // Cloud transport & security limits
-  ntfyOrigin: 'https://ntfy.sh',
+  cloudRelayOrigin: 'https://textdb.dev',
+  ntfyOrigin: 'https://ntfy.sh', // Legacy read-only migration source (ntfy blocks browser CORS PUT/POST with 40399)
   githubApiOrigin: 'https://api.github.com',
+  textdbChunkLimitBytes: 680 * 1024, // Safely under 1 MB proxy ceiling; auto-chunks larger vaults
   maxNtfyAttachmentBytes: 15 * 1024 * 1024, // 15 MB hard ceiling before JSON parse
   maxItemsLimit: 10000,
   maxHtmlNoteBytes: 4 * 1024 * 1024,
@@ -42,9 +44,9 @@ export const APP_CONFIG = Object.freeze({
   trashRetentionDays: 7,
   trashRetentionMs: 7 * 24 * 60 * 60 * 1000,
   tombstoneRetentionMs: 30 * 24 * 60 * 60 * 1000,
-  fallbackPollMs: 15000, // Used when SSE is disconnected
-  ssePollMs: 60000, // Gentle verification poll while SSE is healthy (prevents 429 rate-limits)
-  ntfyRenewThresholdMs: 45 * 60 * 1000, // Auto-renew ntfy attachment before 3h expiry
+  fallbackPollMs: 10000, // 80-byte revision check poll (zero bandwidth waste)
+  ssePollMs: 60000,
+  ntfyRenewThresholdMs: 45 * 60 * 1000,
   sseBaseReconnectMs: 3000,
   sseMaxReconnectMs: 30000,
   gdriveMaxFileBytes: 35 * 1024 * 1024,

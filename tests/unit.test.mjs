@@ -33,6 +33,8 @@ import {
   generateNonExtractableDeviceKey,
   wrapSecretWithDeviceKey,
   unwrapSecretWithDeviceKey,
+  compressTextGzipBase64,
+  decompressGzipBase64,
 } from '../js/crypto.js';
 import {
   extractHtmlTitle,
@@ -68,6 +70,7 @@ import {
   normalizeCatalogName,
   normalizeCatalogLesson,
   getTopicName,
+  getCloudSlotKey,
 } from '../js/sync.js';
 import { resolveVideoEmbed } from '../js/ui/playlist.js';
 import { CATALOG_SUBJECT_ALIASES, TRASH_VIEW_ID, SORT_MODES } from '../js/constants.js';
@@ -418,4 +421,13 @@ test('Domain: Full-text note search, episode search, HTML extraction & Backup ro
   // Legacy array signature backward compatibility in mergeItemLists
   const merged = mergeItemLists([], items, ['p1']);
   assert.equal(merged.length, 2);
+});
+
+test('Cloud Sync: GZIP base64 roundtrip & cloud slot key normalization', async () => {
+  const sample = JSON.stringify({ title: 'Übung äöüß ∑ 🎓', body: 'Hello Folio '.repeat(200) });
+  const compressed = await compressTextGzipBase64(sample);
+  assert.ok(compressed && compressed.length < sample.length);
+  const inflated = await decompressGzipBase64(compressed);
+  assert.equal(inflated, sample);
+  assert.equal(getCloudSlotKey('sn-study-hub-itslatef-v1'), 'folio-v1-sn-study-hub-itslatef-v1');
 });
