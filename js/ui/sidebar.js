@@ -1,77 +1,97 @@
 /**
- * Left Sidebar Navigation, Cycle-Safe Recursive Folder Tree, and Cloud/Security Status Pill.
+ * Left Sidebar Navigation, Cycle-Safe Recursive Folder Tree, Starred/Recent Counters,
+ * and Cloud Sync / Vault Status Footer.
  */
-import { APP_CONFIG } from '../config.js';
-import { ITEM_TYPES, TRASH_VIEW_ID } from '../constants.js';
+import {
+  ITEM_TYPES,
+  TRASH_VIEW_ID,
+  STARRED_VIEW_ID,
+  RECENT_VIEW_ID,
+  resolveDisplayColor,
+} from '../constants.js';
 import { state } from '../state.js';
 import { icon } from '../icons.js';
 import { escapeAttr, escapeHtml, sanitizeColor, isSafeHttpUrl } from '../security.js';
 import { compareByCustomOrder, countDirectChildren } from '../items.js';
+import { getProviderDisplayName } from '../sync.js';
 
 export function renderSyncStatusFooter() {
   const dot = document.getElementById('syncDot');
   const text = document.getElementById('syncStatusText');
   const keyLbl = document.getElementById('syncKeyLabel');
   const shieldEl = document.getElementById('syncSecurityBadge');
+  const lockBtn = document.getElementById('quickLockVaultBtn');
   if (!dot || !text || !keyLbl) return;
 
-  const isDefault = Boolean(APP_CONFIG.defaultSyncKey && state.syncKey === APP_CONFIG.defaultSyncKey);
-  const displayKey = isDefault
-    ? 'Cloud Workspace'
-    : state.syncKey.replace(/^sn-study-hub-/i, '').slice(0, 26);
-
-  keyLbl.textContent = displayKey;
-  text.textContent = state.syncLabel || 'Cloud Synced';
+  const providerName = getProviderDisplayName(state.syncProvider);
+  keyLbl.textContent = state.hasPendingPush
+    ? `${providerName} · ${Math.max(1, state.dirtyIds.size)} unsynced`
+    : providerName;
+  text.textContent = state.syncLabel || 'Synchronized';
 
   dot.className = 'status-dot';
   if (state.syncStatus === 'syncing') {
     dot.classList.add('status-dot--syncing');
+  } else if (state.syncStatus === 'pending') {
+    dot.classList.add('status-dot--pending');
   } else if (state.syncStatus === 'online') {
     dot.classList.add('status-dot--online');
-  } else if (state.syncStatus === 'locked') {
+  } else if (state.syncStatus === 'locked' || state.syncStatus === 'error') {
     dot.classList.add('status-dot--locked');
   } else {
     dot.classList.add('status-dot--local');
   }
 
   if (shieldEl) {
-    if (state.e2eeLocked) {
+    if (state.e2eeLocked || state.manualVaultLocked) {
       shieldEl.className = 'security-pill security-pill--locked';
       shieldEl.innerHTML = `${icon('lock', 'icon icon--xs')}<span>Locked</span>`;
-      shieldEl.title = 'Workspace is end-to-end encrypted. Click to unlock.';
+      shieldEl.title = 'Vault is encrypted and locked.';
     } else if (state.e2eePassphrase) {
       shieldEl.className = 'security-pill security-pill--e2ee';
-      shieldEl.innerHTML = `${icon('shield-check', 'icon icon--xs')}<span>E2EE</span>`;
+      shieldEl.innerHTML = `${icon('shield-check', 'icon icon--xs')}<span>Vault</span>`;
       shieldEl.title = 'AES-256-GCM End-to-End Encryption Active';
     } else {
       shieldEl.className = 'security-pill security-pill--standard';
       shieldEl.innerHTML = `${icon('cloud', 'icon icon--xs')}<span>Sync</span>`;
-      shieldEl.title = 'Standard Cloud Sync (Enable E2EE in Settings)';
+      shieldEl.title = 'Standard Cloud Sync (Enable Vault E2EE in Settings)';
     }
+  }
+
+  if (lockBtn) {
+    const canLock = Boolean(state.e2eePassphrase && !state.e2eeLocked && !state.manualVaultLocked);
+    lockBtn.classList.toggle('hidden', !canLock);
   }
 }
 
 export function renderSidebarTree() {
   const treeEl = document.getElementById('folderTree');
   const rootNav = document.getElementById('navAllRoot');
+  const starredNav = document.getElementById('navStarred');
+  const recentNav = document.getElementById('navRecent');
   const trashNav = document.getElementById('navTrash');
   const totalBadge = document.getElementById('totalItemsBadge');
+  const starredBadge = document.getElementById('starredItemsBadge');
+  const recentBadge = document.getElementById('recentItemsBadge');
   const trashBadge = document.getElementById('trashItemsBadge');
 
   if (!treeEl) return;
 
   const activeItems = state.items.filter((i) => !i.deletedAt);
+  const starredItems = activeItems.filter((i) => Boolean(i.pinned));
+  const recentItems = activeItems.filter((i) => i.type !== ITEM_TYPES.FOLDER && Boolean(i.lastOpenedAt || i.updatedAt));
   const trashedItems = state.items.filter((i) => Boolean(i.deletedAt));
 
   if (totalBadge) totalBadge.textContent = String(activeItems.length);
+  if (starredBadge) starredBadge.textContent = String(starredItems.length);
+  if (recentBadge) recentBadge.textContent = String(Math.min(recentItems.length, 24));
   if (trashBadge) trashBadge.textContent = String(trashedItems.length);
 
-  if (rootNav) {
-    rootNav.classList.toggle('active', state.currentFolderId === null && !state.viewingFileId && !state.viewingPlaylistId);
-  }
-  if (trashNav) {
-    trashNav.classList.toggle('active', state.currentFolderId === TRASH_VIEW_ID && !state.viewingFileId && !state.viewingPlaylistId);
-  }
+  const inOverlay = Boolean(state.viewingFileId || state.viewingPlaylistId);
+  if (rootNav) rootNav.classList.toggle('active', state.currentFolderId === null && !inOverlay);
+  if (starredNav) starredNav.classList.toggle('active', state.currentFolderId === STARRED_VIEW_ID && !inOverlay);
+  if (recentNav) recentNav.classList.toggle('active', state.currentFolderId === RECENT_VIEW_ID && !inOverlay);
+  if (trashNav) trashNav.classList.toggle('active', state.currentFolderId === TRASH_VIEW_ID && !inOverlay);
 
   const folders = activeItems
     .filter((i) => i.type === ITEM_TYPES.FOLDER)
@@ -81,7 +101,6 @@ export function renderSidebarTree() {
     .filter((i) => i.type === ITEM_TYPES.FILE || i.type === ITEM_TYPES.LINK || i.type === ITEM_TYPES.PLAYLIST)
     .sort(compareByCustomOrder);
 
-  // Pre-index children by parentId for O(n) tree construction instead of O(n^2) filtering
   const foldersByParent = new Map();
   for (const f of folders) {
     const key = f.parentId || null;
@@ -104,7 +123,7 @@ export function renderSidebarTree() {
     const childLeaves = leavesByParent.get(parentId) || [];
     if (childFolders.length === 0 && childLeaves.length === 0) return '';
 
-    const padLeft = 10 + depth * 14;
+    const padLeft = 8 + depth * 13;
 
     const foldersHtml = childFolders
       .map((folder) => {
@@ -112,12 +131,12 @@ export function renderSidebarTree() {
         visited.add(folder.id);
 
         const safeId = escapeAttr(folder.id);
-        const safeColor = sanitizeColor(folder.color, '#ff6b4a');
+        const safeColor = resolveDisplayColor(sanitizeColor(folder.color, '#c8a464'));
         const hasChildren =
           (foldersByParent.get(folder.id)?.length || 0) > 0 ||
           (leavesByParent.get(folder.id)?.length || 0) > 0;
         const isExpanded = state.expandedFolders.has(folder.id);
-        const isActive = state.currentFolderId === folder.id && !state.viewingFileId && !state.viewingPlaylistId;
+        const isActive = state.currentFolderId === folder.id && !inOverlay;
         const count = countDirectChildren(state.items, folder.id);
 
         return `
@@ -147,8 +166,8 @@ export function renderSidebarTree() {
         if (item.type === ITEM_TYPES.PLAYLIST) {
           const isViewing = state.viewingPlaylistId === item.id;
           return `
-            <div class="tree-row tree-row--leaf ${isViewing ? 'active' : ''}" style="padding-left: ${padLeft + 22}px" data-tree-playlist="${safeId}" role="treeitem">
-              <span class="tree-leaf-icon tree-leaf-icon--purple">${icon('play-circle', 'icon icon--xs')}</span>
+            <div class="tree-row tree-row--leaf ${isViewing ? 'active' : ''}" style="padding-left: ${padLeft + 20}px" data-tree-playlist="${safeId}" role="treeitem">
+              <span class="tree-leaf-icon tree-leaf-icon--amethyst">${icon('play-circle', 'icon icon--xs')}</span>
               <span class="tree-label">${escapeHtml(item.name)}</span>
             </div>
           `;
@@ -156,16 +175,17 @@ export function renderSidebarTree() {
         if (item.type === ITEM_TYPES.LINK) {
           if (!isSafeHttpUrl(item.url)) return '';
           return `
-            <div class="tree-row tree-row--leaf" style="padding-left: ${padLeft + 22}px" data-tree-link-url="${escapeAttr(item.url)}" role="treeitem">
-              <span class="tree-leaf-icon tree-leaf-icon--emerald">${icon('external-link', 'icon icon--xs')}</span>
+            <div class="tree-row tree-row--leaf" style="padding-left: ${padLeft + 20}px" data-tree-link-url="${escapeAttr(item.url)}" role="treeitem">
+              <span class="tree-leaf-icon tree-leaf-icon--sage">${icon('external-link', 'icon icon--xs')}</span>
               <span class="tree-label">${escapeHtml(item.name)}</span>
             </div>
           `;
         }
         const isViewing = state.viewingFileId === item.id;
+        const noteIcon = item.noteFormat === 'markdown' ? 'file-text' : 'file-code';
         return `
-          <div class="tree-row tree-row--leaf ${isViewing ? 'active' : ''}" style="padding-left: ${padLeft + 22}px" data-tree-file-id="${safeId}" role="treeitem">
-            <span class="tree-leaf-icon tree-leaf-icon--sky">${icon('file-code', 'icon icon--xs')}</span>
+          <div class="tree-row tree-row--leaf ${isViewing ? 'active' : ''}" style="padding-left: ${padLeft + 20}px" data-tree-file-id="${safeId}" role="treeitem">
+            <span class="tree-leaf-icon tree-leaf-icon--cobalt">${icon(noteIcon, 'icon icon--xs')}</span>
             <span class="tree-label">${escapeHtml(item.name)}</span>
           </div>
         `;
@@ -175,7 +195,7 @@ export function renderSidebarTree() {
     return foldersHtml + leavesHtml;
   }
 
-  treeEl.innerHTML = buildSubtree(null, 0) || '<div class="tree-empty">No folders yet</div>';
+  treeEl.innerHTML = buildSubtree(null, 0) || '<div class="tree-empty">No collections yet</div>';
 }
 
 export function toggleMobileSidebar(show) {

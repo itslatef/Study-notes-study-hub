@@ -1,9 +1,10 @@
 /**
  * Centralized application state, URL sync-key ingestion (scrubbed from history),
- * sessionStorage navigation persistence (Rule 13), and deterministic modal/history coordination.
+ * non-extractable vault passphrase coordination, dirty/tombstone tracking,
+ * sessionStorage navigation persistence (Rule 14), and deterministic modal/history coordination.
  */
 import { APP_CONFIG } from './config.js';
-import { FOLDER_COLORS } from './constants.js';
+import { FOLDER_COLORS, SORT_MODES, SYNC_PROVIDERS } from './constants.js';
 import { generatePrivateSyncKey } from './security.js';
 import {
   safeLocalGet,
@@ -12,6 +13,8 @@ import {
   safeSessionGet,
   safeSessionSet,
   safeSessionRemove,
+  saveVaultPassphrase,
+  loadVaultPassphrase,
 } from './storage.js';
 
 /**
@@ -24,7 +27,6 @@ function resolveInitialSyncKey() {
 
   try {
     if (typeof location !== 'undefined') {
-      // 1. Prefer fragment `#sync=...` (never transmitted to servers or Referer headers)
       if (location.hash && location.hash.length > 1) {
         const hashParams = new URLSearchParams(location.hash.slice(1));
         const hashSync = (hashParams.get('sync') || '').trim();
@@ -37,7 +39,6 @@ function resolveInitialSyncKey() {
         }
       }
 
-      // 2. Legacy `?sync=...` backward compatibility — read and scrub immediately
       if (!fromUrl && location.search) {
         const queryParams = new URLSearchParams(location.search);
         const querySync = (queryParams.get('sync') || '').trim();
@@ -66,32 +67,72 @@ function resolveInitialSyncKey() {
     return APP_CONFIG.defaultSyncKey;
   }
 
-  // Commercial multi-user mode: mint a private 128-bit CSPRNG key
   const generated = generatePrivateSyncKey();
   safeLocalSet('sn_sync_key', generated);
   return generated;
 }
 
+function resolveInitialProvider() {
+  const stored = safeLocalGet('sn_sync_provider', '').trim();
+  if (Object.values(SYNC_PROVIDERS).includes(stored)) return stored;
+  // Seamless migration: if user had a Firebase URL configured in v27, default to firebase
+  if (safeLocalGet('sn_firebase_url', '').trim()) return SYNC_PROVIDERS.FIREBASE;
+  return SYNC_PROVIDERS.NTFY;
+}
+
+function resolveInitialTheme() {
+  const stored = safeLocalGet('sn_theme', '').trim();
+  if (stored === 'light' || stored === 'dark') return stored;
+  return 'dark';
+}
+
+function resolveInitialSortMode() {
+  const stored = safeLocalGet('sn_sort_mode', SORT_MODES.MANUAL).trim();
+  return Object.values(SORT_MODES).includes(stored) ? stored : SORT_MODES.MANUAL;
+}
+
+/**
+ * Synchronous session-only passphrase peek (async IndexedDB non-extractable vault loads in initApp).
+ */
 export function loadStoredPassphrase(syncKey) {
   const fromSession = safeSessionGet(`sn_e2ee_${syncKey}`, '');
   if (fromSession) return { passphrase: fromSession, remember: false };
-  const fromLocal = safeLocalGet(`sn_e2ee_persist_${syncKey}`, '');
-  if (fromLocal) return { passphrase: fromLocal, remember: true };
   return { passphrase: '', remember: false };
 }
 
-export function saveStoredPassphrase(syncKey, passphrase, remember = false) {
+/**
+ * Persist passphrase securely:
+ * - Session-only: stored only in sessionStorage
+ * - Remembered: wrapped by a NON-EXTRACTABLE AES-GCM CryptoKey inside IndexedDB `vault_keys`
+ *   (NEVER plaintext in localStorage!)
+ */
+export async function saveStoredPassphrase(syncKey, passphrase, remember = false) {
+  safeLocalRemove(`sn_e2ee_persist_${syncKey}`);
   if (!passphrase) {
     safeSessionRemove(`sn_e2ee_${syncKey}`);
-    safeLocalRemove(`sn_e2ee_persist_${syncKey}`);
+    await saveVaultPassphrase(syncKey, '');
+    state.e2eeProtectedByDeviceKey = false;
     return;
   }
   safeSessionSet(`sn_e2ee_${syncKey}`, passphrase);
   if (remember) {
-    safeLocalSet(`sn_e2ee_persist_${syncKey}`, passphrase);
+    const ok = await saveVaultPassphrase(syncKey, passphrase);
+    state.e2eeProtectedByDeviceKey = ok;
   } else {
-    safeLocalRemove(`sn_e2ee_persist_${syncKey}`);
+    await saveVaultPassphrase(syncKey, '');
+    state.e2eeProtectedByDeviceKey = true;
   }
+}
+
+/**
+ * Hydrate remembered passphrase from the non-extractable IndexedDB vault on startup or room switch.
+ */
+export async function hydrateVaultPassphrase(syncKey) {
+  const res = await loadVaultPassphrase(syncKey);
+  state.e2eePassphrase = res.passphrase;
+  state.e2eeRemember = res.remember;
+  state.e2eeProtectedByDeviceKey = res.protectedByDeviceKey;
+  return res;
 }
 
 const initialSyncKey = resolveInitialSyncKey();
@@ -100,27 +141,36 @@ const initialCrypto = loadStoredPassphrase(initialSyncKey);
 export const state = {
   items: [],
   dismissedCatalogIds: [],
+  purgedIds: {},
+  dirtyIds: new Set(),
   updatedAt: 0,
 
-  // Navigation & UI
+  // Navigation, Theme & UI
   currentFolderId: null,
   expandedFolders: new Set(),
   searchQuery: '',
   typeFilter: 'all', // 'all' | 'folder' | 'file' | 'playlist' | 'link'
+  tagFilter: '',
+  sortMode: resolveInitialSortMode(),
   viewMode: safeLocalGet('sn_view_mode', 'grid') === 'list' ? 'list' : 'grid',
+  theme: resolveInitialTheme(),
   openMenuFileId: null,
 
   // Active modals & viewers
-  activeModal: null, // 'folder' | 'file' | 'link' | 'cloud' | 'move' | 'playlist' | 'episode' | 'unlock'
+  activeModal: null, // 'folder' | 'file' | 'link' | 'cloud' | 'move' | 'playlist' | 'episode' | 'unlock' | 'palette' | 'encryptBackup'
+  activeSettingsTab: 'sync', // 'sync' | 'security' | 'storage' | 'backup'
   editingFolderId: null,
   editingFileId: null,
   editingLinkId: null,
   editingPlaylistId: null,
   editingEpisodeId: null,
+  fileEditorMode: 'markdown', // 'markdown' | 'html'
+  fileEditorLayout: 'split', // 'write' | 'split' | 'preview'
   viewingFileId: null,
   viewingPlaylistId: null,
   activeEpisodeId: null,
   episodeSearchQuery: '',
+  playlistSidebarTab: 'episodes', // 'episodes' | 'bookmarks'
   playbackRate: Number(safeLocalGet('sn_playback_rate', '1')) || 1,
 
   // Multi-select & move
@@ -129,37 +179,107 @@ export const state = {
   movingIds: [],
 
   // Folder picker temp state
-  selectedColor: FOLDER_COLORS[1].hex,
+  selectedColor: FOLDER_COLORS[0].hex,
   selectedIcon: '',
 
-  // Cloud sync & security config
+  // Cloud sync & multi-provider config
+  syncProvider: resolveInitialProvider(),
   syncKey: initialSyncKey,
+  githubToken: safeLocalGet('sn_github_token', ''),
+  githubGistId: safeLocalGet('sn_github_gist_id', ''),
   firebaseUrl: safeLocalGet('sn_firebase_url', ''),
+  firebaseAuthToken: safeLocalGet('sn_firebase_auth', ''),
+  customSyncUrl: safeLocalGet('sn_custom_sync_url', ''),
+  customSyncToken: safeLocalGet('sn_custom_sync_token', ''),
   gdriveUrl: safeLocalGet('sn_gdrive_url', ''),
   gdriveSecret: safeLocalGet('sn_gdrive_secret', ''),
+
+  // Vault / E2EE security state
   e2eePassphrase: initialCrypto.passphrase,
   e2eeRemember: initialCrypto.remember,
+  e2eeProtectedByDeviceKey: false,
   e2eeLocked: false,
+  manualVaultLocked: false,
+  autoLockMinutes: Number(safeLocalGet('sn_autolock_min', '0')) || 0,
   pendingEncryptedEnvelope: null,
 
-  // Sync runtime coordination
+  // Sync runtime coordination & health telemetry
   lastCloudKey: null,
   lastRev: null,
   hasPendingPush: false,
+  cloudAttachmentExpiresAt: null,
+  lastSyncedAt: null,
+  lastSyncError: '',
+  syncLog: [],
   isPulling: false,
   isPushing: false,
   pushQueued: false,
   inFlightRevs: new Set(),
   sse: null,
+  sseConnected: false,
   sseReconnectTimer: null,
   sseReconnectAttempts: 0,
   pollTimer: null,
-  syncStatus: 'local', // 'syncing' | 'online' | 'local' | 'locked' | 'error'
+  renewTimer: null,
+  backoffUntil: 0,
+  backoffMs: 0,
+  syncStatus: 'local', // 'syncing' | 'online' | 'pending' | 'local' | 'locked' | 'error'
   syncLabel: 'Initializing...',
 };
 
 /**
- * Persist current navigation location in sessionStorage ONLY (Rule 13).
+ * Mark one or more item IDs as locally mutated so 3-way sync preserves them cleanly.
+ * @param {string | string[]} ids
+ */
+export function markItemsDirty(ids) {
+  const list = Array.isArray(ids) ? ids : [ids];
+  for (const id of list) {
+    if (typeof id === 'string' && id) state.dirtyIds.add(id);
+  }
+}
+
+/**
+ * Record permanently purged item IDs as tombstones so they never resurrect on merge.
+ * @param {string | string[]} ids
+ */
+export function recordPurgedItems(ids) {
+  const now = Date.now();
+  const list = Array.isArray(ids) ? ids : [ids];
+  for (const id of list) {
+    if (typeof id === 'string' && id) {
+      state.purgedIds[id] = now;
+      state.dirtyIds.delete(id);
+    }
+  }
+}
+
+/**
+ * Append a compact diagnostic entry to the in-memory Sync Activity Log.
+ * @param {'info'|'success'|'warn'|'error'} kind
+ * @param {string} message
+ */
+export function addSyncLog(kind, message) {
+  state.syncLog.unshift({ ts: Date.now(), kind, message: String(message) });
+  if (state.syncLog.length > 20) state.syncLog.length = 20;
+}
+
+/**
+ * Apply active visual theme ('dark' | 'light') to document root & meta theme-color.
+ * @param {'dark'|'light'} nextTheme
+ */
+export function applyTheme(nextTheme) {
+  const theme = nextTheme === 'light' ? 'light' : 'dark';
+  state.theme = theme;
+  safeLocalSet('sn_theme', theme);
+  if (typeof document !== 'undefined') {
+    document.documentElement.setAttribute('data-theme', theme);
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', theme === 'light' ? '#f6f5f1' : '#0c0d10');
+  }
+}
+
+/**
+ * Persist current navigation location in sessionStorage ONLY (Rule 14).
  * Refreshes & app switches restore position; fresh launches open at Home/Root.
  */
 export function saveNavPosition() {
@@ -176,7 +296,6 @@ export function saveNavPosition() {
 
 /**
  * Load saved session navigation position (and clean up any legacy localStorage entry).
- * @returns {{ folderId: string|null, fileId: string|null, playlistId: string|null, episodeId: string|null } | null}
  */
 export function loadNavPosition() {
   safeLocalRemove(`sn_nav_${state.syncKey}`);
@@ -189,9 +308,6 @@ export function loadNavPosition() {
   }
 }
 
-/**
- * Push a structured history snapshot so browser Back works predictably on mobile & desktop.
- */
 export function pushHistoryState() {
   saveNavPosition();
   try {
@@ -209,9 +325,6 @@ export function pushHistoryState() {
   }
 }
 
-/**
- * Replace current history entry without adding a new stack frame.
- */
 export function replaceHistoryState() {
   saveNavPosition();
   try {
@@ -229,13 +342,6 @@ export function replaceHistoryState() {
   }
 }
 
-/**
- * Close an active modal cleanly while keeping browser history stack synchronized.
- * Fixes the undefined `closeModalViaHistory` ReferenceError and modal-submit history leaks.
- * @param {string} modalName
- * @param {() => void} closeDomFn
- * @param {boolean} [preferReplace=false] Use replaceState on form submit so subsequent navigation never collides with async popstate
- */
 export function closeModalCleanly(modalName, closeDomFn, preferReplace = false) {
   const wasActive = state.activeModal === modalName;
   closeDomFn();

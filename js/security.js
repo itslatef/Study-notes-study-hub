@@ -1,12 +1,15 @@
 /**
  * Security primitives: HTML/attribute escaping, strict URL/color validation,
- * CSPRNG IDs, and remote workspace schema sanitization with cycle protection.
+ * payload byte limits, prototype-pollution immunity, CSPRNG IDs,
+ * and remote workspace schema sanitization with cycle protection.
  */
 import { VALID_ITEM_TYPES, ITEM_TYPES } from './constants.js';
 import { APP_CONFIG } from './config.js';
 
 const HEX_COLOR_RE = /^#[0-9a-fA-F]{6}$/;
 const DANGEROUS_SCHEME_RE = /^\s*(javascript|data|vbscript|file|blob):/i;
+const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const GIST_ID_RE = /^[a-fA-F0-9]{16,64}$/;
 
 /**
  * Pure string HTML text escaping (safe, fast, DOM-independent).
@@ -144,6 +147,39 @@ export function sanitizeFirebaseUrl(url) {
 }
 
 /**
+ * Validate optional Custom REST / WebDAV sync endpoint (HTTPS, or localhost HTTP for self-hosted dev).
+ * @param {unknown} url
+ * @returns {string | null}
+ */
+export function sanitizeCustomSyncUrl(url) {
+  if (typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  if (!trimmed) return '';
+  try {
+    const parsed = new URL(trimmed);
+    const isLocalDev =
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1');
+    if (parsed.protocol !== 'https:' && !isLocalDev) return null;
+    return parsed.href;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Validate optional GitHub Gist ID (hex string).
+ * @param {unknown} id
+ * @returns {string | null}
+ */
+export function sanitizeGistId(id) {
+  if (typeof id !== 'string') return null;
+  const trimmed = id.trim();
+  if (!trimmed) return '';
+  return GIST_ID_RE.test(trimmed) ? trimmed : null;
+}
+
+/**
  * Validate Google Apps Script Web App URL before transmitting gdriveSecret.
  * @param {unknown} url
  * @returns {string | null}
@@ -162,6 +198,29 @@ export function sanitizeGdriveUrl(url) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Safely read a fetch Response text enforcing a strict byte-size ceiling before JSON.parse.
+ * Prevents OOM / DoS from oversized payloads on shared/public relays.
+ * @param {Response} response
+ * @param {number} [maxBytes=APP_CONFIG.maxNtfyAttachmentBytes]
+ * @returns {Promise<string>}
+ */
+export async function readResponseTextWithLimit(response, maxBytes = APP_CONFIG.maxNtfyAttachmentBytes) {
+  const lenHeader = response.headers?.get?.('content-length');
+  if (lenHeader) {
+    const parsedLen = Number(lenHeader);
+    if (Number.isFinite(parsedLen) && parsedLen > maxBytes) {
+      throw new Error(`Remote payload exceeds maximum allowed size (${Math.round(maxBytes / (1024 * 1024))} MB)`);
+    }
+  }
+  const text = await response.text();
+  const actualBytes = new TextEncoder().encode(text).byteLength;
+  if (actualBytes > maxBytes) {
+    throw new Error(`Remote payload exceeds maximum allowed size (${Math.round(maxBytes / (1024 * 1024))} MB)`);
+  }
+  return text;
 }
 
 /**
@@ -188,7 +247,99 @@ export function generatePrivateSyncKey() {
 }
 
 /**
- * Sanitize a single playlist episode entry.
+ * Evaluate sync room key entropy for the Security Posture panel.
+ * @param {string} syncKey
+ * @returns {{ level: 'strong'|'fair'|'weak', label: string }}
+ */
+export function evaluateRoomKeyEntropy(syncKey) {
+  const s = String(syncKey || '').trim();
+  if (/^sn-[a-f0-9]{32,}$/i.test(s) || (s.length >= 28 && /[a-z]/i.test(s) && /\d/.test(s))) {
+    return { level: 'strong', label: 'High-entropy private room identifier' };
+  }
+  if (s.length >= 16) {
+    return { level: 'fair', label: 'Named room key — enable E2EE for confidentiality' };
+  }
+  return { level: 'weak', label: 'Short room key — generate a 128-bit key or enable E2EE' };
+}
+
+/**
+ * Sanitize optional item tags array.
+ * @param {unknown} rawTags
+ * @returns {string[]}
+ */
+export function sanitizeTags(rawTags) {
+  if (!Array.isArray(rawTags)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const t of rawTags) {
+    if (typeof t !== 'string') continue;
+    const clean = t.trim().replace(/\s+/g, ' ').slice(0, 32);
+    if (!clean) continue;
+    const lower = clean.toLowerCase();
+    if (!seen.has(lower)) {
+      seen.add(lower);
+      out.push(clean);
+      if (out.length >= 10) break;
+    }
+  }
+  return out;
+}
+
+/**
+ * Sanitize optional timestamped video bookmarks array on an episode.
+ * @param {unknown} rawBookmarks
+ * @returns {Array<{ id: string, timeSec: number, note: string }>}
+ */
+export function sanitizeBookmarks(rawBookmarks) {
+  if (!Array.isArray(rawBookmarks)) return [];
+  const seen = new Set();
+  const out = [];
+  for (const b of rawBookmarks) {
+    if (!b || typeof b !== 'object') continue;
+    const timeSec = Number(b.timeSec);
+    if (!Number.isFinite(timeSec) || timeSec < 0 || timeSec > 86400) continue;
+    const id = typeof b.id === 'string' && b.id.trim()
+      ? b.id.trim().slice(0, 120)
+      : generateSecureId('bm');
+    if (seen.has(id)) continue;
+    seen.add(id);
+    const note = typeof b.note === 'string' && b.note.trim()
+      ? b.note.trim().slice(0, 240)
+      : 'Bookmark';
+    out.push({ id, timeSec: Math.floor(timeSec), note });
+    if (out.length >= 100) break;
+  }
+  out.sort((a, b) => a.timeSec - b.timeSec);
+  return out;
+}
+
+/**
+ * Sanitize permanent-deletion tombstones map (`{ [itemId]: purgedAtMs }`).
+ * Protects against prototype pollution and automatically prunes expired entries.
+ * @param {unknown} raw
+ * @param {number} [now=Date.now()]
+ * @returns {Record<string, number>}
+ */
+export function sanitizePurgedIds(raw, now = Date.now()) {
+  const out = Object.create(null);
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const entries = Object.entries(raw);
+  let count = 0;
+  for (const [k, v] of entries) {
+    if (FORBIDDEN_KEYS.has(k)) continue;
+    if (typeof k !== 'string' || !k.trim() || k.length > 180) continue;
+    const ts = Number(v);
+    if (!Number.isFinite(ts) || ts <= 0) continue;
+    if (now - ts > APP_CONFIG.tombstoneRetentionMs) continue;
+    out[k.trim()] = ts;
+    count++;
+    if (count >= 2000) break;
+  }
+  return { ...out };
+}
+
+/**
+ * Sanitize a single playlist episode entry (preserving watch progress & bookmarks).
  * @param {unknown} raw
  * @param {number} fallbackIdx
  * @returns {object | null}
@@ -218,6 +369,22 @@ export function sanitizeEpisode(raw, fallbackIdx = 1) {
   } else if (raw.url && isSafeHttpUrl(raw.url)) {
     ep.url = sanitizeHttpUrl(raw.url);
   }
+
+  // Optional watch progress & study bookmarks
+  if (Number.isFinite(Number(raw.watchedSec)) && Number(raw.watchedSec) >= 0) {
+    ep.watchedSec = Math.floor(Number(raw.watchedSec));
+  }
+  if (Number.isFinite(Number(raw.durationSec)) && Number(raw.durationSec) > 0) {
+    ep.durationSec = Math.floor(Number(raw.durationSec));
+  }
+  if (raw.completed === true) {
+    ep.completed = true;
+  }
+  const bookmarks = sanitizeBookmarks(raw.bookmarks);
+  if (bookmarks.length > 0) {
+    ep.bookmarks = bookmarks;
+  }
+
   return ep;
 }
 
@@ -233,6 +400,8 @@ export function sanitizeItem(raw) {
   if (typeof raw.id !== 'string' || !raw.id.trim()) return null;
 
   const id = raw.id.trim().slice(0, 180);
+  if (FORBIDDEN_KEYS.has(id)) return null;
+
   const parentId = typeof raw.parentId === 'string' && raw.parentId.trim() && raw.parentId.trim() !== id
     ? raw.parentId.trim().slice(0, 180)
     : null;
@@ -250,6 +419,9 @@ export function sanitizeItem(raw) {
   const deletedAt = Number.isFinite(Number(raw.deletedAt)) && Number(raw.deletedAt) > 0
     ? Number(raw.deletedAt)
     : undefined;
+  const lastOpenedAt = Number.isFinite(Number(raw.lastOpenedAt)) && Number(raw.lastOpenedAt) > 0
+    ? Number(raw.lastOpenedAt)
+    : undefined;
   const order = typeof raw.order === 'number' && Number.isFinite(raw.order) ? raw.order : undefined;
 
   const clean = {
@@ -261,16 +433,30 @@ export function sanitizeItem(raw) {
   };
   if (createdAt !== undefined) clean.createdAt = createdAt;
   if (deletedAt !== undefined) clean.deletedAt = deletedAt;
+  if (lastOpenedAt !== undefined) clean.lastOpenedAt = lastOpenedAt;
   if (order !== undefined) clean.order = order;
+  if (raw.pinned === true) clean.pinned = true;
+
+  const tags = sanitizeTags(raw.tags);
+  if (tags.length > 0) clean.tags = tags;
 
   if (raw.type === ITEM_TYPES.FOLDER) {
     clean.color = sanitizeColor(raw.color, '#ff5733');
-    clean.icon = typeof raw.icon === 'string' ? raw.icon.slice(0, 16) : '';
+    clean.icon = typeof raw.icon === 'string' ? raw.icon.slice(0, 32) : '';
     clean.htmlContent = '';
   } else if (raw.type === ITEM_TYPES.FILE) {
     clean.color = '';
     clean.icon = '';
-    clean.htmlContent = typeof raw.htmlContent === 'string' ? raw.htmlContent : '';
+    const html = typeof raw.htmlContent === 'string' ? raw.htmlContent : '';
+    clean.htmlContent = html.length > APP_CONFIG.maxHtmlNoteBytes
+      ? html.slice(0, APP_CONFIG.maxHtmlNoteBytes)
+      : html;
+    if (raw.noteFormat === 'markdown' && typeof raw.markdownContent === 'string') {
+      clean.noteFormat = 'markdown';
+      clean.markdownContent = raw.markdownContent.length > APP_CONFIG.maxHtmlNoteBytes
+        ? raw.markdownContent.slice(0, APP_CONFIG.maxHtmlNoteBytes)
+        : raw.markdownContent;
+    }
   } else if (raw.type === ITEM_TYPES.LINK) {
     const safeUrl = sanitizeHttpUrl(raw.url);
     if (!safeUrl) return null;
@@ -280,6 +466,7 @@ export function sanitizeItem(raw) {
     const seenEpIds = new Set();
     clean.episodes = [];
     rawEps.forEach((ep, idx) => {
+      if (clean.episodes.length >= 500) return;
       const sanitized = sanitizeEpisode(ep, idx + 1);
       if (sanitized && !seenEpIds.has(sanitized.id)) {
         seenEpIds.add(sanitized.id);
@@ -292,7 +479,8 @@ export function sanitizeItem(raw) {
 }
 
 /**
- * Sanitize an entire array of items: deduplicates by ID and breaks any parentId cycles.
+ * Sanitize an entire array of items: deduplicates by ID, enforces item cap,
+ * and breaks any parentId cycles.
  * @param {unknown} rawItems
  * @returns {object[]}
  */
@@ -301,6 +489,7 @@ export function sanitizeItemsList(rawItems) {
 
   const byId = new Map();
   for (const raw of rawItems) {
+    if (byId.size >= APP_CONFIG.maxItemsLimit) break;
     const item = sanitizeItem(raw);
     if (!item) continue;
     const prev = byId.get(item.id);

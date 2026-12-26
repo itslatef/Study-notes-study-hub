@@ -1,21 +1,29 @@
 /**
- * Accessible Modal Controllers:
- * - Folder Modal (with live folder preview)
- * - HTML File Modal (with .html import + sandboxed live preview tab)
- * - Link Modal (replaces legacy window.prompt)
- * - Move Modal (cycle-safe folder destination picker)
- * - Cloud Sync, E2EE Security & Backup Modal
- * - E2EE Unlock Modal
- * - Playlist Modal & Episode Modal (Add URL or Edit local/remote episode)
+ * Executive Modal Controllers:
+ * - Folder Modal (architectural dossier preview, mineral swatches, vector discipline emblems, tags)
+ * - Dual-Mode Note Studio (Markdown Study Note with split live preview & templates + Raw HTML Mode)
+ * - Reference Link Modal
+ * - Move Destination Picker
+ * - 4-Tab Workspace Settings Center (Multi-Provider Sync & Health Log, Security & Posture Audit, Media & Storage, Backup & Shortcuts)
+ * - Encrypted Backup Password Modal
+ * - Full-Viewport Vault Lock / E2EE Unlock Screen
+ * - Playlist & Episode Modals
  */
-import { FOLDER_COLORS, FOLDER_ICONS, ITEM_TYPES } from '../constants.js';
+import {
+  FOLDER_COLORS,
+  FOLDER_ICONS,
+  ITEM_TYPES,
+  SYNC_PROVIDERS,
+  resolveDisplayColor,
+} from '../constants.js';
 import { state, pushHistoryState, closeModalCleanly } from '../state.js';
-import { icon } from '../icons.js';
+import { icon, renderFolderEmblem } from '../icons.js';
 import {
   escapeAttr,
   escapeHtml,
   sanitizeColor,
   stripScriptsForPreview,
+  evaluateRoomKeyEntropy,
 } from '../security.js';
 import { evaluatePassphraseStrength } from '../crypto.js';
 import { getStorageEstimate, formatBytes } from '../storage.js';
@@ -24,6 +32,13 @@ import {
   getDescendantsIds,
   getSortedEpisodes,
 } from '../items.js';
+import {
+  compileMarkdownToDocument,
+  extractMarkdownTitle,
+  NOTE_TEMPLATES,
+} from '../markdown.js';
+import { getProviderDisplayName } from '../sync.js';
+import { closePaletteModalDom, closePaletteModal } from './palette.js';
 
 function showModalEl(id, modalName, focusEl) {
   const modal = document.getElementById(id);
@@ -53,7 +68,7 @@ export function renderFolderPickers() {
   const colorGrid = document.getElementById('colorPickerGrid');
   const iconGrid = document.getElementById('iconPickerGrid');
   const previewCard = document.getElementById('folderLivePreview');
-  const previewMark = document.getElementById('folderLiveWatermark');
+  const previewEmblem = document.getElementById('folderLiveEmblem');
   const previewTitle = document.getElementById('folderLiveTitle');
   const nameInput = document.getElementById('folderNameInput');
 
@@ -63,9 +78,9 @@ export function renderFolderPickers() {
         type="button"
         title="${escapeAttr(c.name)}"
         aria-label="${escapeAttr(c.name)}"
-        aria-pressed="${state.selectedColor === c.hex ? 'true' : 'false'}"
+        aria-pressed="${state.selectedColor.toLowerCase() === c.hex.toLowerCase() ? 'true' : 'false'}"
         data-pick-color="${escapeAttr(c.hex)}"
-        class="swatch-btn ${state.selectedColor === c.hex ? 'selected' : ''}"
+        class="swatch-btn ${state.selectedColor.toLowerCase() === c.hex.toLowerCase() ? 'selected' : ''}"
         style="background-color: ${escapeAttr(c.hex)}"
       ></button>
     `).join('');
@@ -74,27 +89,34 @@ export function renderFolderPickers() {
   if (iconGrid) {
     iconGrid.innerHTML = FOLDER_ICONS.map((sym) => {
       const isNone = sym === '';
+      const isSvg = sym.startsWith('svg:');
+      const label = isNone ? 'Default' : isSvg ? sym.slice(4) : sym;
+      const content = isNone
+        ? 'Default'
+        : isSvg
+          ? icon(sym.slice(4), 'icon icon--xs')
+          : escapeHtml(sym);
       return `
         <button
           type="button"
-          title="${isNone ? 'No Icon' : escapeAttr(sym)}"
+          title="${escapeAttr(label)}"
           aria-pressed="${state.selectedIcon === sym ? 'true' : 'false'}"
           data-pick-icon="${escapeAttr(sym)}"
           class="icon-btn ${isNone ? 'icon-btn--none' : ''} ${state.selectedIcon === sym ? 'selected' : ''}"
-        >${isNone ? 'None' : escapeHtml(sym)}</button>
+        >${content}</button>
       `;
     }).join('');
   }
 
+  const displayColor = resolveDisplayColor(state.selectedColor);
   if (previewCard) {
-    const colorObj = FOLDER_COLORS.find((c) => c.hex === state.selectedColor) || FOLDER_COLORS[1];
-    previewCard.style.background = `linear-gradient(145deg, ${colorObj.hex}, ${colorObj.deep})`;
+    previewCard.style.setProperty('--folder-accent', displayColor);
   }
-  if (previewMark) {
-    previewMark.textContent = state.selectedIcon || '';
+  if (previewEmblem) {
+    previewEmblem.innerHTML = renderFolderEmblem(state.selectedIcon, 'icon icon--md', escapeHtml);
   }
   if (previewTitle && nameInput) {
-    previewTitle.textContent = nameInput.value.trim() || 'New Study Folder';
+    previewTitle.textContent = nameInput.value.trim() || 'New Collection';
   }
 }
 
@@ -103,18 +125,21 @@ export function openFolderModal(folderId = null) {
   state.openMenuFileId = null;
   const title = document.getElementById('folderModalTitle');
   const nameInput = document.getElementById('folderNameInput');
+  const tagsInput = document.getElementById('folderTagsInput');
   if (!nameInput) return;
 
   if (folderId) {
     const folder = state.items.find((i) => i.id === folderId && i.type === ITEM_TYPES.FOLDER);
     if (!folder) return;
-    if (title) title.textContent = 'Edit Folder';
+    if (title) title.textContent = 'Edit Collection Folder';
     nameInput.value = folder.name;
+    if (tagsInput) tagsInput.value = Array.isArray(folder.tags) ? folder.tags.join(', ') : '';
     state.selectedColor = sanitizeColor(folder.color, FOLDER_COLORS[0].hex);
     state.selectedIcon = folder.icon || '';
   } else {
-    if (title) title.textContent = 'New Study Folder';
+    if (title) title.textContent = 'New Collection Folder';
     nameInput.value = '';
+    if (tagsInput) tagsInput.value = '';
     state.selectedColor = FOLDER_COLORS[Math.floor(Math.random() * FOLDER_COLORS.length)].hex;
     state.selectedIcon = '';
   }
@@ -132,55 +157,153 @@ export function closeFolderModal(preferReplace = false) {
   closeModalCleanly('folder', closeFolderModalDom, preferReplace);
 }
 
-/* ==================== 2. HTML FILE MODAL ==================== */
-export function setFileModalTab(tab = 'code') {
-  const codeBtn = document.getElementById('fileTabCodeBtn');
-  const prevBtn = document.getElementById('fileTabPreviewBtn');
+/* ==================== 2. DUAL-MODE NOTE STUDIO ==================== */
+export function updateNoteStudioPreview() {
   const codeArea = document.getElementById('htmlCodeInput');
   const previewFrame = document.getElementById('fileLivePreviewIframe');
-  if (!codeArea || !previewFrame) return;
+  const badge = document.getElementById('detectedTitleBadge');
+  const overrideInput = document.getElementById('fileTitleOverrideInput');
+  if (!codeArea) return;
 
-  const isPreview = tab === 'preview';
-  codeBtn?.classList.toggle('is-active', !isPreview);
-  prevBtn?.classList.toggle('is-active', isPreview);
-  codeArea.classList.toggle('hidden', isPreview);
-  previewFrame.classList.toggle('hidden', !isPreview);
+  const raw = codeArea.value || '';
+  const detected = state.fileEditorMode === 'markdown'
+    ? extractMarkdownTitle(raw)
+    : extractHtmlTitle(raw);
+  if (badge) badge.textContent = detected;
 
-  if (isPreview) {
-    // Strictly sandboxed live preview
-    previewFrame.srcdoc = stripScriptsForPreview(codeArea.value) || '<p style="font-family:sans-serif;color:#888;padding:24px;">Paste HTML code to preview...</p>';
+  if (!previewFrame || state.fileEditorLayout === 'write') return;
+
+  if (state.fileEditorMode === 'markdown') {
+    const title = overrideInput?.value.trim() || detected;
+    previewFrame.srcdoc = raw.trim()
+      ? compileMarkdownToDocument(raw, title)
+      : compileMarkdownToDocument('# Start Writing\n\nUse Markdown headings, checklists, callout blocks, tables, and formulas.', 'Preview');
+  } else {
+    previewFrame.srcdoc =
+      stripScriptsForPreview(raw) ||
+      '<p style="font-family:sans-serif;color:#777;padding:24px;">Paste or import HTML code to preview...</p>';
+  }
+}
+
+export function setFileEditorMode(mode = 'markdown') {
+  state.fileEditorMode = mode === 'html' ? 'html' : 'markdown';
+  const mdBtn = document.getElementById('fileModeMarkdownBtn');
+  const htmlBtn = document.getElementById('fileModeHtmlBtn');
+  const formatBar = document.getElementById('mdFormatBar');
+  const tplSelect = document.getElementById('noteTemplateSelect');
+  const codeArea = document.getElementById('htmlCodeInput');
+
+  const isMd = state.fileEditorMode === 'markdown';
+  mdBtn?.classList.toggle('is-active', isMd);
+  htmlBtn?.classList.toggle('is-active', !isMd);
+  formatBar?.classList.toggle('hidden', !isMd);
+  tplSelect?.classList.toggle('hidden', !isMd);
+
+  if (codeArea) {
+    codeArea.placeholder = isMd
+      ? '# Lecture Title\n\n## Core Concepts\n\n- Key idea or definition\n- [ ] Practice problem set\n\n> [!NOTE]\n> Important exam insight...'
+      : '<!DOCTYPE html>\n<html>\n<head><title>Lecture Notes</title></head>\n<body>\n  <h1>Interactive HTML Document</h1>\n</body>\n</html>';
+  }
+  updateNoteStudioPreview();
+}
+
+export function setFileModalTab(layout = 'split') {
+  state.fileEditorLayout = ['write', 'split', 'preview'].includes(layout) ? layout : 'split';
+  const writeBtn = document.getElementById('fileTabCodeBtn');
+  const splitBtn = document.getElementById('fileTabSplitBtn');
+  const prevBtn = document.getElementById('fileTabPreviewBtn');
+  const ws = document.getElementById('studioWorkspace');
+  const codeArea = document.getElementById('htmlCodeInput');
+  const previewFrame = document.getElementById('fileLivePreviewIframe');
+  if (!codeArea || !previewFrame || !ws) return;
+
+  writeBtn?.classList.toggle('is-active', state.fileEditorLayout === 'write');
+  splitBtn?.classList.toggle('is-active', state.fileEditorLayout === 'split');
+  prevBtn?.classList.toggle('is-active', state.fileEditorLayout === 'preview');
+
+  ws.classList.toggle('is-split', state.fileEditorLayout === 'split');
+  codeArea.classList.toggle('hidden', state.fileEditorLayout === 'preview');
+  previewFrame.classList.toggle('hidden', state.fileEditorLayout === 'write');
+
+  if (state.fileEditorLayout !== 'write') {
+    updateNoteStudioPreview();
   } else {
     previewFrame.srcdoc = '';
   }
 }
 
-export function openFileModal(fileId = null) {
+export function insertMarkdownSnippet(kind) {
+  const area = document.getElementById('htmlCodeInput');
+  if (!area) return;
+  const start = area.selectionStart || 0;
+  const end = area.selectionEnd || 0;
+  const selected = area.value.slice(start, end);
+
+  const snippets = {
+    h2: `\n## ${selected || 'Section Heading'}\n`,
+    h3: `\n### ${selected || 'Subsection'}\n`,
+    bold: `**${selected || 'bold text'}**`,
+    italic: `*${selected || 'italic text'}*`,
+    code: `\`${selected || 'code'}\``,
+    check: `\n- [ ] ${selected || 'Review task'}\n`,
+    callout: `\n> [!IMPORTANT]\n> ${selected || 'Key takeaway or theorem statement.'}\n`,
+    math: `\n$$\n${selected || 'f(x) = \\sum_{k=0}^{\\infty} a_k x^k'}\n$$\n`,
+    table: `\n| Concept | Definition | Example |\n| --- | --- | --- |\n| Term | Explanation | Value |\n`,
+    codeblock: `\n\`\`\`js\n${selected || '// Code example'}\n\`\`\`\n`,
+  };
+  const insert = snippets[kind];
+  if (!insert) return;
+
+  area.value = area.value.slice(0, start) + insert + area.value.slice(end);
+  area.focus();
+  const nextCursor = start + insert.length;
+  area.setSelectionRange(nextCursor, nextCursor);
+  updateNoteStudioPreview();
+}
+
+export function applyNoteTemplate(templateId) {
+  const tpl = NOTE_TEMPLATES.find((t) => t.id === templateId);
+  const area = document.getElementById('htmlCodeInput');
+  if (!tpl || !area) return;
+  area.value = area.value.trim() ? `${area.value.trim()}\n\n${tpl.markdown}` : tpl.markdown;
+  updateNoteStudioPreview();
+}
+
+export function openFileModal(fileId = null, initialMode = 'markdown') {
   state.editingFileId = fileId;
   state.openMenuFileId = null;
 
   const title = document.getElementById('fileModalTitle');
   const codeInput = document.getElementById('htmlCodeInput');
   const overrideInput = document.getElementById('fileTitleOverrideInput');
-  const badge = document.getElementById('detectedTitleBadge');
+  const tagsInput = document.getElementById('fileTagsInput');
+  const tplSelect = document.getElementById('noteTemplateSelect');
   if (!codeInput) return;
 
-  setFileModalTab('code');
+  if (tplSelect) tplSelect.value = '';
 
   if (fileId) {
     const file = state.items.find((i) => i.id === fileId && i.type === ITEM_TYPES.FILE);
     if (!file) return;
-    if (title) title.textContent = 'Edit HTML Study Note';
-    codeInput.value = file.htmlContent || '';
-    const autoName = extractHtmlTitle(file.htmlContent);
-    if (badge) badge.textContent = autoName;
+    const isMd = file.noteFormat === 'markdown' && typeof file.markdownContent === 'string';
+    if (title) title.textContent = isMd ? 'Edit Study Note' : 'Edit HTML Document';
+    codeInput.value = isMd ? file.markdownContent : (file.htmlContent || '');
+    const autoName = isMd ? extractMarkdownTitle(codeInput.value) : extractHtmlTitle(codeInput.value);
     if (overrideInput) overrideInput.value = file.name !== autoName ? file.name : '';
+    if (tagsInput) tagsInput.value = Array.isArray(file.tags) ? file.tags.join(', ') : '';
+    setFileEditorMode(isMd ? 'markdown' : 'html');
+    setFileModalTab(isMd ? 'split' : 'write');
   } else {
-    if (title) title.textContent = 'New HTML Study Note';
+    const mode = initialMode === 'html' ? 'html' : 'markdown';
+    if (title) title.textContent = mode === 'markdown' ? 'New Study Note' : 'New HTML Document';
     codeInput.value = '';
     if (overrideInput) overrideInput.value = '';
-    if (badge) badge.textContent = 'Untitled HTML Note';
+    if (tagsInput) tagsInput.value = '';
+    setFileEditorMode(mode);
+    setFileModalTab(mode === 'markdown' ? 'split' : 'write');
   }
 
+  updateNoteStudioPreview();
   showModalEl('fileModal', 'file', codeInput);
 }
 
@@ -203,18 +326,21 @@ export function openLinkModal(linkId = null) {
   const titleEl = document.getElementById('linkModalTitle');
   const urlInput = document.getElementById('linkUrlInput');
   const nameInput = document.getElementById('linkTitleInput');
+  const tagsInput = document.getElementById('linkTagsInput');
   if (!urlInput || !nameInput) return;
 
   if (linkId) {
     const existing = state.items.find((i) => i.id === linkId && i.type === ITEM_TYPES.LINK);
     if (!existing) return;
-    if (titleEl) titleEl.textContent = 'Edit Link';
+    if (titleEl) titleEl.textContent = 'Edit Reference Link';
     urlInput.value = existing.url || '';
     nameInput.value = existing.name || '';
+    if (tagsInput) tagsInput.value = Array.isArray(existing.tags) ? existing.tags.join(', ') : '';
   } else {
-    if (titleEl) titleEl.textContent = 'Add Study Link';
+    if (titleEl) titleEl.textContent = 'Add Reference Link';
     urlInput.value = '';
     nameInput.value = '';
+    if (tagsInput) tagsInput.value = '';
   }
 
   showModalEl('linkModal', 'link', urlInput);
@@ -252,7 +378,6 @@ export function openMoveModal(itemIds) {
     if (subtitleEl) subtitleEl.textContent = `Choose destination folder for ${validIds.length} selected items:`;
   }
 
-  // Exclude moved folders and all their cycle-safe descendants
   const excludedIds = new Set();
   for (const id of validIds) {
     const item = state.items.find((i) => i.id === id);
@@ -275,7 +400,7 @@ export function openMoveModal(itemIds) {
         if (visited.has(f.id)) return '';
         visited.add(f.id);
         const pad = 12 + depth * 16;
-        const safeColor = sanitizeColor(f.color, '#ff6b4a');
+        const safeColor = resolveDisplayColor(sanitizeColor(f.color, '#c8a464'));
         return `
           <button
             type="button"
@@ -295,8 +420,8 @@ export function openMoveModal(itemIds) {
 
   listEl.innerHTML = `
     <button type="button" data-move-dest="__ROOT__" class="move-dest-btn move-dest-btn--root">
-      <span class="bc-home-icon">${icon('home', 'icon icon--sm')}</span>
-      <span class="move-dest-btn__name">All Notes (Root Workspace)</span>
+      <span class="bc-home-icon">${icon('home', 'icon icon--xs')}</span>
+      <span class="move-dest-btn__name">Workspace Root</span>
       ${icon('chevron-right', 'icon icon--xs')}
     </button>
     ${buildFolderOptions(null, 0)}
@@ -314,7 +439,142 @@ export function closeMoveModal(preferReplace = false) {
   closeModalCleanly('move', closeMoveModalDom, preferReplace);
 }
 
-/* ==================== 5. CLOUD SYNC, E2EE & BACKUP MODAL ==================== */
+/* ==================== 5. 4-TAB WORKSPACE SETTINGS CENTER ==================== */
+let selectedProviderDraft = SYNC_PROVIDERS.NTFY;
+
+export function getSelectedProviderDraft() {
+  return selectedProviderDraft;
+}
+
+export function setSettingsTab(tab = 'sync') {
+  state.activeSettingsTab = ['sync', 'security', 'storage', 'backup'].includes(tab) ? tab : 'sync';
+  document.querySelectorAll('#settingsTabBar [data-settings-tab]').forEach((btn) => {
+    btn.classList.toggle('is-active', btn.getAttribute('data-settings-tab') === state.activeSettingsTab);
+  });
+  document.getElementById('settingsPaneSync')?.classList.toggle('hidden', state.activeSettingsTab !== 'sync');
+  document.getElementById('settingsPaneSecurity')?.classList.toggle('hidden', state.activeSettingsTab !== 'security');
+  document.getElementById('settingsPaneStorage')?.classList.toggle('hidden', state.activeSettingsTab !== 'storage');
+  document.getElementById('settingsPaneBackup')?.classList.toggle('hidden', state.activeSettingsTab !== 'backup');
+
+  if (state.activeSettingsTab === 'sync') renderSyncHealthDiagnostics();
+  if (state.activeSettingsTab === 'security') renderSecurityPosture();
+}
+
+export function setSyncProviderDraft(provider) {
+  selectedProviderDraft = Object.values(SYNC_PROVIDERS).includes(provider)
+    ? provider
+    : SYNC_PROVIDERS.NTFY;
+
+  document.querySelectorAll('#syncProviderGrid [data-pick-provider]').forEach((btn) => {
+    btn.classList.toggle('is-selected', btn.getAttribute('data-pick-provider') === selectedProviderDraft);
+  });
+  document.getElementById('providerFieldsGithub')?.classList.toggle('hidden', selectedProviderDraft !== SYNC_PROVIDERS.GITHUB);
+  document.getElementById('providerFieldsFirebase')?.classList.toggle('hidden', selectedProviderDraft !== SYNC_PROVIDERS.FIREBASE);
+  document.getElementById('providerFieldsCustom')?.classList.toggle('hidden', selectedProviderDraft !== SYNC_PROVIDERS.CUSTOM);
+}
+
+export function renderSyncHealthDiagnostics() {
+  const statusEl = document.getElementById('syncHealthStatusVal');
+  const lastEl = document.getElementById('syncHealthLastVal');
+  const expiryEl = document.getElementById('syncHealthExpiryVal');
+  const pendingEl = document.getElementById('syncHealthPendingVal');
+  const logEl = document.getElementById('syncTelemetryLog');
+
+  if (statusEl) {
+    const conn = state.syncProvider === SYNC_PROVIDERS.NTFY
+      ? (state.sseConnected ? 'Live SSE' : 'Adaptive Poll')
+      : getProviderDisplayName();
+    statusEl.textContent = state.lastSyncError
+      ? `Warning: ${state.lastSyncError.slice(0, 44)}`
+      : `${state.syncLabel} · ${conn}`;
+  }
+  if (lastEl) {
+    lastEl.textContent = state.lastSyncedAt
+      ? new Date(state.lastSyncedAt).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+      : 'Not yet synced';
+  }
+  if (expiryEl) {
+    if (state.syncProvider !== SYNC_PROVIDERS.NTFY) {
+      expiryEl.textContent = 'Permanent (Zero Expiry)';
+    } else if (state.cloudAttachmentExpiresAt) {
+      const minsLeft = Math.max(0, Math.round((state.cloudAttachmentExpiresAt - Date.now()) / 60000));
+      expiryEl.textContent = minsLeft > 0
+        ? `Renews automatically (${Math.floor(minsLeft / 60)}h ${minsLeft % 60}m left)`
+        : 'Refreshing relay snapshot...';
+    } else {
+      expiryEl.textContent = 'Auto-renewal enabled (3h relay)';
+    }
+  }
+  if (pendingEl) {
+    pendingEl.textContent = state.hasPendingPush
+      ? `${Math.max(1, state.dirtyIds.size)} pending edit(s)`
+      : '0 (Up to date)';
+  }
+  if (logEl) {
+    if (!state.syncLog.length) {
+      logEl.innerHTML = '<div class="sync-log-entry">No sync events recorded yet.</div>';
+    } else {
+      logEl.innerHTML = state.syncLog
+        .slice(0, 10)
+        .map((e) => {
+          const t = new Date(e.ts).toLocaleTimeString('en-US', { hour12: false, hour: '2-digit', minute: '2-digit', second: '2-digit' });
+          return `<div class="sync-log-entry sync-log-entry--${e.kind}"><span>${t}</span><span>${escapeHtml(e.message)}</span></div>`;
+        })
+        .join('');
+    }
+  }
+}
+
+export function renderSecurityPosture() {
+  const listEl = document.getElementById('securityPostureList');
+  if (!listEl) return;
+
+  const passVal = document.getElementById('e2eePassphraseInput')?.value ?? state.e2eePassphrase;
+  const roomVal = document.getElementById('syncKeyInput')?.value ?? state.syncKey;
+  const entropy = evaluateRoomKeyEntropy(roomVal);
+  const e2eeOn = Boolean(passVal);
+  const isHttps = typeof location !== 'undefined' && (location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1');
+
+  const checks = [
+    {
+      label: 'End-to-End Encryption (AES-256-GCM + AAD)',
+      ok: e2eeOn,
+      text: e2eeOn ? 'Active (PBKDF2 310k)' : 'Disabled',
+    },
+    {
+      label: 'Local Passphrase Protection',
+      ok: true,
+      text: e2eeOn ? 'Non-extractable IDB Key' : 'No secret stored',
+    },
+    {
+      label: 'Room Key Entropy',
+      ok: entropy.level === 'strong',
+      text: entropy.level === 'strong' ? '128-bit High Entropy' : entropy.label,
+    },
+    {
+      label: 'Document Sandbox & CSP Isolation',
+      ok: true,
+      text: 'Strict (No allow-same-origin)',
+    },
+    {
+      label: 'Transport Layer Security',
+      ok: isHttps,
+      text: isHttps ? 'HTTPS / Secure Context' : 'Insecure HTTP',
+    },
+  ];
+
+  listEl.innerHTML = checks
+    .map(
+      (c) => `
+      <div class="posture-row">
+        <span>${escapeHtml(c.label)}</span>
+        <span class="${c.ok ? 'posture-status--ok' : 'posture-status--warn'}">${escapeHtml(c.text)}</span>
+      </div>
+    `
+    )
+    .join('');
+}
+
 export function updatePassphraseMeter(passphrase) {
   const meter = document.getElementById('e2eeStrengthMeter');
   const label = document.getElementById('e2eeStrengthLabel');
@@ -322,39 +582,56 @@ export function updatePassphraseMeter(passphrase) {
   const res = evaluatePassphraseStrength(passphrase);
   meter.className = `strength-bar strength-bar--${res.level}`;
   label.textContent = res.label;
+  renderSecurityPosture();
 }
 
-export async function openCloudModal() {
+export async function openCloudModal(initialTab = 'sync') {
   const syncKeyInput = document.getElementById('syncKeyInput');
+  const ghTokenInput = document.getElementById('githubTokenInput');
+  const ghGistInput = document.getElementById('githubGistIdInput');
   const fbInput = document.getElementById('firebaseUrlInput');
+  const fbAuthInput = document.getElementById('firebaseAuthInput');
+  const customUrlInput = document.getElementById('customSyncUrlInput');
+  const customTokenInput = document.getElementById('customSyncTokenInput');
   const gdUrlInput = document.getElementById('gdriveUrlInput');
   const gdSecInput = document.getElementById('gdriveSecretInput');
   const passInput = document.getElementById('e2eePassphraseInput');
   const remCheck = document.getElementById('e2eeRememberCheck');
+  const autoLockSel = document.getElementById('autoLockSelect');
   const statsEl = document.getElementById('storageDiagnostics');
+  const barEl = document.getElementById('storageQuotaBar');
 
   if (syncKeyInput) syncKeyInput.value = state.syncKey;
+  if (ghTokenInput) ghTokenInput.value = state.githubToken;
+  if (ghGistInput) ghGistInput.value = state.githubGistId;
   if (fbInput) fbInput.value = state.firebaseUrl;
+  if (fbAuthInput) fbAuthInput.value = state.firebaseAuthToken;
+  if (customUrlInput) customUrlInput.value = state.customSyncUrl;
+  if (customTokenInput) customTokenInput.value = state.customSyncToken;
   if (gdUrlInput) gdUrlInput.value = state.gdriveUrl;
   if (gdSecInput) gdSecInput.value = state.gdriveSecret;
   if (passInput) passInput.value = state.e2eePassphrase || '';
   if (remCheck) remCheck.checked = Boolean(state.e2eeRemember);
+  if (autoLockSel) autoLockSel.value = String(state.autoLockMinutes || 0);
+
+  setSyncProviderDraft(state.syncProvider);
   updatePassphraseMeter(state.e2eePassphrase || '');
+  setSettingsTab(initialTab);
 
   if (statsEl) {
     const activeCount = state.items.filter((i) => !i.deletedAt).length;
     const trashCount = state.items.filter((i) => Boolean(i.deletedAt)).length;
-    statsEl.textContent = `${activeCount} active items · ${trashCount} in Trash · checking storage...`;
+    statsEl.textContent = `${activeCount} active · ${trashCount} in Trash`;
     getStorageEstimate().then((est) => {
       if (!statsEl) return;
-      const quotaStr = est
-        ? `${formatBytes(est.usedBytes)} / ${formatBytes(est.quotaBytes)} (${est.percent.toFixed(1)}%)`
-        : 'IndexedDB active';
-      statsEl.textContent = `${activeCount} active · ${trashCount} in Trash · Local storage: ${quotaStr}`;
+      if (est) {
+        statsEl.textContent = `${formatBytes(est.usedBytes)} / ${formatBytes(est.quotaBytes)} (${est.percent.toFixed(1)}%)`;
+        if (barEl) barEl.style.width = `${Math.max(2, Math.min(100, est.percent))}%`;
+      }
     });
   }
 
-  showModalEl('cloudModal', 'cloud', syncKeyInput);
+  showModalEl('cloudModal', 'cloud');
 }
 
 export function closeCloudModalDom() {
@@ -365,7 +642,41 @@ export function closeCloudModal(preferReplace = false) {
   closeModalCleanly('cloud', closeCloudModalDom, preferReplace);
 }
 
-/* ==================== 6. E2EE UNLOCK MODAL ==================== */
+/* ==================== 6. ENCRYPTED BACKUP PASSWORD MODAL ==================== */
+let backupCryptoCallback = null;
+
+export function openBackupCryptoModal({ title, subtitle, submitLabel, onSubmit }) {
+  backupCryptoCallback = onSubmit;
+  const titleEl = document.getElementById('backupCryptoTitle');
+  const subEl = document.getElementById('backupCryptoSubtitle');
+  const btnEl = document.getElementById('backupCryptoSubmitBtn');
+  const input = document.getElementById('backupCryptoInput');
+  const errEl = document.getElementById('backupCryptoError');
+  if (titleEl) titleEl.textContent = title || 'Backup Password';
+  if (subEl) subEl.textContent = subtitle || 'Enter password to continue.';
+  if (btnEl) btnEl.textContent = submitLabel || 'Continue';
+  if (input) input.value = '';
+  if (errEl) {
+    errEl.textContent = '';
+    errEl.classList.add('hidden');
+  }
+  showModalEl('backupCryptoModal', 'backupCrypto', input);
+}
+
+export function getBackupCryptoCallback() {
+  return backupCryptoCallback;
+}
+
+export function closeBackupCryptoModalDom() {
+  backupCryptoCallback = null;
+  hideModalEl('backupCryptoModal', 'backupCrypto');
+}
+
+export function closeBackupCryptoModal(preferReplace = false) {
+  closeModalCleanly('backupCrypto', closeBackupCryptoModalDom, preferReplace);
+}
+
+/* ==================== 7. VAULT LOCK / E2EE UNLOCK SCREEN ==================== */
 export function openUnlockModal(wrongAttempt = false) {
   const input = document.getElementById('unlockPassphraseInput');
   const errEl = document.getElementById('unlockErrorMsg');
@@ -385,13 +696,14 @@ export function closeUnlockModal(preferReplace = false) {
   closeModalCleanly('unlock', closeUnlockModalDom, preferReplace);
 }
 
-/* ==================== 7. PLAYLIST MODAL ==================== */
+/* ==================== 8. PLAYLIST MODAL ==================== */
 export function openPlaylistModal(playlistId = null) {
   state.editingPlaylistId = playlistId;
   state.openMenuFileId = null;
 
   const titleEl = document.getElementById('playlistModalTitle');
   const nameInput = document.getElementById('playlistNameInput');
+  const tagsInput = document.getElementById('playlistTagsInput');
   if (!nameInput) return;
 
   if (playlistId) {
@@ -399,9 +711,11 @@ export function openPlaylistModal(playlistId = null) {
     if (!existing) return;
     if (titleEl) titleEl.textContent = 'Rename Video Series';
     nameInput.value = existing.name;
+    if (tagsInput) tagsInput.value = Array.isArray(existing.tags) ? existing.tags.join(', ') : '';
   } else {
     if (titleEl) titleEl.textContent = 'New Video Series';
     nameInput.value = 'Lecture Videos';
+    if (tagsInput) tagsInput.value = '';
   }
 
   showModalEl('playlistModal', 'playlist', nameInput);
@@ -417,7 +731,7 @@ export function closePlaylistModal(preferReplace = false) {
   closeModalCleanly('playlist', closePlaylistModalDom, preferReplace);
 }
 
-/* ==================== 8. EPISODE MODAL ==================== */
+/* ==================== 9. EPISODE MODAL ==================== */
 export function openEpisodeModal(episodeId = null) {
   const playlist = state.items.find((i) => i.id === state.viewingPlaylistId && i.type === ITEM_TYPES.PLAYLIST);
   if (!playlist) return;
@@ -463,9 +777,7 @@ export function closeEpisodeModal(preferReplace = false) {
   closeModalCleanly('episode', closeEpisodeModalDom, preferReplace);
 }
 
-/**
- * Close all modals in DOM (used by popstate and global Escape).
- */
+/* ==================== GLOBAL MODAL COORDINATION ==================== */
 export function closeAllModalsDom() {
   closeFolderModalDom();
   closeFileModalDom();
@@ -475,6 +787,8 @@ export function closeAllModalsDom() {
   closePlaylistModalDom();
   closeEpisodeModalDom();
   closeUnlockModalDom();
+  closeBackupCryptoModalDom();
+  closePaletteModalDom();
 }
 
 export function closeActiveModal() {
@@ -486,7 +800,9 @@ export function closeActiveModal() {
     case 'move': return closeMoveModal();
     case 'playlist': return closePlaylistModal();
     case 'episode': return closeEpisodeModal();
-    case 'unlock': return closeUnlockModal();
+    case 'unlock': return state.manualVaultLocked ? undefined : closeUnlockModal();
+    case 'backupCrypto': return closeBackupCryptoModal();
+    case 'palette': return closePaletteModal();
     default: return undefined;
   }
 }

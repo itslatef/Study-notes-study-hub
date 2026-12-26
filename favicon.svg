@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="48" y1="32" x2="464" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#1A1D25"/>
+      <stop offset="100%" stop-color="#0E1015"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="128" y1="104" x2="392" y2="412" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#E7CCA0"/>
+      <stop offset="52%" stop-color="#C9A461"/>
+      <stop offset="100%" stop-color="#9A7638"/>
+    </linearGradient>
+    <linearGradient id="ivory" x1="148" y1="112" x2="360" y2="396" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F7F5F0"/>
+      <stop offset="100%" stop-color="#D7D3C9"/>
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
+  <rect x="14" y="14" width="484" height="484" rx="98" stroke="rgba(231,204,160,0.22)" stroke-width="4"/>
+  <!-- Architectural Folio Spine -->
+  <rect x="136" y="108" width="42" height="296" rx="10" fill="url(#brass)"/>
+  <!-- Upper Monograph Leaf -->
+  <path d="M198 108H364C375.046 108 384 116.954 384 128V164C384 175.046 375.046 184 364 184H198V108Z" fill="url(#ivory)"/>
+  <!-- Middle Precision Ledger Leaf -->
+  <path d="M198 214H332C343.046 214 352 222.954 352 234V268C352 279.046 343.046 288 332 288H198V214Z" fill="url(#brass)" fill-opacity="0.92"/>
+  <!-- Corner Architectural Folio Accent -->
+  <rect x="198" y="324" width="68" height="80" rx="10" fill="rgba(247,245,240,0.14)" stroke="rgba(231,204,160,0.34)" stroke-width="4"/>
+</svg>

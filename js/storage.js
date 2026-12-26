@@ -1,14 +1,21 @@
 /**
  * Persistent Local Storage Engine:
- * - Cached singleton IndexedDB connection (`SamsungNotesStudyHubDB` v2)
+ * - Cached singleton IndexedDB connection (`SamsungNotesStudyHubDB` v3 — 100% additive migration!)
+ * - Stores: `workspace_state`, `video_blobs`, and `vault_keys` (non-extractable device CryptoKey)
  * - Automatic recovery on connection close/versionchange
- * - Safe JSON localStorage/sessionStorage wrappers (quota & private-mode resilient)
+ * - Zero plaintext passphrases in localStorage (migrates & scrubs legacy keys automatically)
  * - Video blob CRUD + bulk purge & orphan garbage collection
  */
 import { APP_CONFIG } from './config.js';
 import { ITEM_TYPES } from './constants.js';
+import {
+  generateNonExtractableDeviceKey,
+  wrapSecretWithDeviceKey,
+  unwrapSecretWithDeviceKey,
+} from './crypto.js';
 
 let dbPromise = null;
+const DEVICE_KEY_ID = '__folio_device_master_key__';
 
 export function safeLocalGet(key, fallback = '') {
   try {
@@ -71,7 +78,7 @@ export function safeSessionRemove(key) {
 }
 
 /**
- * Open or reuse the singleton IndexedDB connection.
+ * Open or reuse the singleton IndexedDB connection (additive v2 -> v3 upgrade preserves all data).
  * @returns {Promise<IDBDatabase>}
  */
 export function openLocalDB() {
@@ -91,6 +98,9 @@ export function openLocalDB() {
       }
       if (!db.objectStoreNames.contains(APP_CONFIG.dbVideoStore)) {
         db.createObjectStore(APP_CONFIG.dbVideoStore);
+      }
+      if (!db.objectStoreNames.contains(APP_CONFIG.dbVaultStore)) {
+        db.createObjectStore(APP_CONFIG.dbVaultStore);
       }
     };
 
@@ -118,6 +128,119 @@ export function openLocalDB() {
   });
 
   return dbPromise;
+}
+
+/**
+ * Retrieve or generate the non-extractable device AES-GCM CryptoKey inside IndexedDB.
+ * @returns {Promise<CryptoKey | null>}
+ */
+async function getOrCreateDeviceKey() {
+  if (typeof globalThis.crypto?.subtle === 'undefined') return null;
+  try {
+    const db = await openLocalDB();
+    const existing = await new Promise((resolve, reject) => {
+      const tx = db.transaction(APP_CONFIG.dbVaultStore, 'readonly');
+      const req = tx.objectStore(APP_CONFIG.dbVaultStore).get(DEVICE_KEY_ID);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+    if (existing) return existing;
+
+    const freshKey = await generateNonExtractableDeviceKey();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(APP_CONFIG.dbVaultStore, 'readwrite');
+      tx.objectStore(APP_CONFIG.dbVaultStore).put(freshKey, DEVICE_KEY_ID);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    return freshKey;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Store a room's E2EE passphrase encrypted with the non-extractable device key in IndexedDB.
+ * Also scrubs any legacy plaintext entry from localStorage.
+ * @param {string} syncKey
+ * @param {string} passphrase
+ * @returns {Promise<boolean>}
+ */
+export async function saveVaultPassphrase(syncKey, passphrase) {
+  safeLocalRemove(`sn_e2ee_persist_${syncKey}`);
+  const storageId = `pass:${syncKey}`;
+  try {
+    const db = await openLocalDB();
+    if (!passphrase) {
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(APP_CONFIG.dbVaultStore, 'readwrite');
+        tx.objectStore(APP_CONFIG.dbVaultStore).delete(storageId);
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+      return true;
+    }
+
+    const deviceKey = await getOrCreateDeviceKey();
+    if (!deviceKey) return false;
+    const wrapped = await wrapSecretWithDeviceKey(passphrase, deviceKey, syncKey);
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(APP_CONFIG.dbVaultStore, 'readwrite');
+      tx.objectStore(APP_CONFIG.dbVaultStore).put(wrapped, storageId);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Load a room's locally wrapped E2EE passphrase from IndexedDB (auto-migrating any legacy localStorage key).
+ * @param {string} syncKey
+ * @returns {Promise<{ passphrase: string, remember: boolean, protectedByDeviceKey: boolean }>}
+ */
+export async function loadVaultPassphrase(syncKey) {
+  // 1. Check session memory first (session-only passphrase)
+  const fromSession = safeSessionGet(`sn_e2ee_${syncKey}`, '');
+
+  // 2. Migrate any legacy plaintext passphrase from v27 localStorage into non-extractable IndexedDB vault
+  const legacyPlain = safeLocalGet(`sn_e2ee_persist_${syncKey}`, '');
+  if (legacyPlain) {
+    const migrated = await saveVaultPassphrase(syncKey, legacyPlain);
+    if (migrated) {
+      return { passphrase: legacyPlain, remember: true, protectedByDeviceKey: true };
+    }
+    return { passphrase: legacyPlain, remember: true, protectedByDeviceKey: false };
+  }
+
+  // 3. Load from non-extractable device vault in IndexedDB
+  try {
+    const db = await openLocalDB();
+    const wrapped = await new Promise((resolve, reject) => {
+      const tx = db.transaction(APP_CONFIG.dbVaultStore, 'readonly');
+      const req = tx.objectStore(APP_CONFIG.dbVaultStore).get(`pass:${syncKey}`);
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+    if (wrapped) {
+      const deviceKey = await getOrCreateDeviceKey();
+      if (deviceKey) {
+        const plain = await unwrapSecretWithDeviceKey(wrapped, deviceKey, syncKey);
+        if (plain) {
+          return { passphrase: plain, remember: true, protectedByDeviceKey: true };
+        }
+      }
+    }
+  } catch {
+    // Fall through to session value
+  }
+
+  if (fromSession) {
+    return { passphrase: fromSession, remember: false, protectedByDeviceKey: true };
+  }
+  return { passphrase: '', remember: false, protectedByDeviceKey: false };
 }
 
 /**

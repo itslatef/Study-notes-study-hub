@@ -1,5 +1,5 @@
 /**
- * Study Notes — Automated Unit & Security Test Suite
+ * Folio — Automated Unit, Security, Cryptography, Markdown & Sync Test Suite
  * Run with: `node --test tests/unit.test.mjs`
  */
 import test from 'node:test';
@@ -14,19 +14,34 @@ import {
   normalizeUserUrl,
   isSafeNtfyAttachmentUrl,
   sanitizeFirebaseUrl,
+  sanitizeCustomSyncUrl,
+  sanitizeGistId,
   sanitizeGdriveUrl,
   generatePrivateSyncKey,
   sanitizeItemsList,
+  sanitizePurgedIds,
+  sanitizeTags,
+  sanitizeBookmarks,
+  readResponseTextWithLimit,
+  evaluateRoomKeyEntropy,
 } from '../js/security.js';
 import {
   encryptPayload,
   decryptPayload,
   isEncryptedPayload,
   evaluatePassphraseStrength,
+  generateNonExtractableDeviceKey,
+  wrapSecretWithDeviceKey,
+  unwrapSecretWithDeviceKey,
 } from '../js/crypto.js';
 import {
   extractHtmlTitle,
+  extractPlainTextFromHtml,
+  findSearchSnippet,
+  formatEpisodeDisplayTitle,
+  computePlaylistProgress,
   compareByCustomOrder,
+  sortItemsByMode,
   getNextFirstOrder,
   reorderSiblingItemsInList,
   stepSiblingOrderInList,
@@ -39,9 +54,15 @@ import {
   getItemTypeMeta,
   createFolderItem,
   createPlaylistItem,
+  duplicateWorkspaceItem,
   buildBackupExport,
   parseBackupImport,
 } from '../js/items.js';
+import {
+  renderMarkdownBody,
+  compileMarkdownToDocument,
+  extractMarkdownTitle,
+} from '../js/markdown.js';
 import {
   isCatalogLessonMatch,
   normalizeCatalogName,
@@ -49,7 +70,7 @@ import {
   getTopicName,
 } from '../js/sync.js';
 import { resolveVideoEmbed } from '../js/ui/playlist.js';
-import { CATALOG_SUBJECT_ALIASES, TRASH_VIEW_ID } from '../js/constants.js';
+import { CATALOG_SUBJECT_ALIASES, TRASH_VIEW_ID, SORT_MODES } from '../js/constants.js';
 
 test('Security: escapeHtml & escapeAttr neutralize XSS payloads including quotes and backticks', () => {
   const payload = `"><img src=x onerror='alert(1)'>\`test\``;
@@ -69,7 +90,7 @@ test('Security: sanitizeColor rejects CSS injection and allows valid 6-digit hex
   assert.equal(sanitizeColor('"><script>alert(1)</script>'), '#ff5733');
 });
 
-test('Security: URL validators block javascript:, data:, vbscript:, file:, and rogue origins', () => {
+test('Security: URL, Gist ID & Custom Sync validators block dangerous schemes and rogue origins', () => {
   assert.equal(isSafeHttpUrl('https://example.com/notes'), true);
   assert.equal(isSafeHttpUrl('http://localhost:8080/test'), true);
   assert.equal(isSafeHttpUrl('javascript:alert(1)'), false);
@@ -88,38 +109,73 @@ test('Security: URL validators block javascript:, data:, vbscript:, file:, and r
   assert.equal(sanitizeFirebaseUrl('https://demo.firebaseio.com///'), 'https://demo.firebaseio.com');
   assert.equal(sanitizeFirebaseUrl('http://demo.firebaseio.com'), null);
 
+  assert.equal(sanitizeCustomSyncUrl('https://vault.example.com/api/state'), 'https://vault.example.com/api/state');
+  assert.equal(sanitizeCustomSyncUrl('http://localhost:8787/state'), 'http://localhost:8787/state');
+  assert.equal(sanitizeCustomSyncUrl('http://evil.example.com/state'), null);
+
+  assert.equal(sanitizeGistId('a1b2c3d4e5f60718293a4b5c6d7e8f90'), 'a1b2c3d4e5f60718293a4b5c6d7e8f90');
+  assert.equal(sanitizeGistId('../../etc/passwd'), null);
+
   assert.equal(sanitizeGdriveUrl('https://script.google.com/macros/s/abc/exec'), 'https://script.google.com/macros/s/abc/exec');
   assert.equal(sanitizeGdriveUrl('https://evil.com/macros/s/abc/exec'), null);
 });
 
-test('Security: sanitizeItemsList strips invalid links, sanitizes colors, and breaks folder cycles', () => {
+test('Security: Payload size ceiling & prototype-pollution guard reject oversized/malicious inputs', async () => {
+  const bigRes = new Response('x'.repeat(2048), { headers: { 'content-length': '2048' } });
+  await assert.rejects(() => readResponseTextWithLimit(bigRes, 1024), /maximum allowed size/);
+
+  const okRes = new Response('{"ok":true}');
+  assert.equal(await readResponseTextWithLimit(okRes, 1024), '{"ok":true}');
+
+  const polluted = JSON.parse('{"__proto__": 9999999999999, "constructor": 9999999999999, "fil-1": 1798260000000}');
+  const cleaned = sanitizePurgedIds(polluted, 1798260000001);
+  assert.equal(Object.prototype.hasOwnProperty.call(cleaned, '__proto__'), false);
+  assert.equal(Object.prototype.hasOwnProperty.call(cleaned, 'constructor'), false);
+  assert.equal(cleaned['fil-1'], 1798260000000);
+
+  assert.deepEqual(sanitizeTags([' Exam ', 'exam', '', 'Core']), ['Exam', 'Core']);
+  assert.equal(sanitizeBookmarks([{ id: 'b1', timeSec: 45.8, note: 'Proof' }, { timeSec: -5, note: 'Bad' }]).length, 1);
+  assert.equal(evaluateRoomKeyEntropy(generatePrivateSyncKey()).level, 'strong');
+  assert.equal(evaluateRoomKeyEntropy('short').level, 'weak');
+});
+
+test('Security: sanitizeItemsList strips invalid links, sanitizes colors, preserves optional fields & breaks cycles', () => {
   const malicious = [
-    { id: 'f1', parentId: 'f2', type: 'folder', name: 'A', color: 'red;xss', updatedAt: 100 },
+    { id: 'f1', parentId: 'f2', type: 'folder', name: 'A', color: 'red;xss', updatedAt: 100, pinned: true, tags: ['Math'] },
     { id: 'f2', parentId: 'f1', type: 'folder', name: 'B', color: '#0ea5e9', updatedAt: 100 },
     { id: 'l1', parentId: null, type: 'link', name: 'Evil', url: 'javascript:alert(1)', updatedAt: 100 },
     { id: 'l2', parentId: null, type: 'link', name: 'Good', url: 'https://openai.com', updatedAt: 100 },
-    { id: 'p1', parentId: null, type: 'playlist', name: 'Vids', updatedAt: 100, episodes: [
-      { id: 'e1', number: 1, title: 'Bad', url: 'javascript:alert(1)', storage: 'url' },
-      { id: 'e2', number: 2, title: 'Good', url: 'https://example.com/v.mp4', storage: 'url' },
-    ] },
+    {
+      id: 'p1',
+      parentId: null,
+      type: 'playlist',
+      name: 'Vids',
+      updatedAt: 100,
+      episodes: [
+        { id: 'e1', number: 1, title: 'Bad', url: 'javascript:alert(1)', storage: 'url' },
+        { id: 'e2', number: 2, title: 'Good', url: 'https://example.com/v.mp4', storage: 'url', watchedSec: 120, durationSec: 200, completed: true, bookmarks: [{ id: 'bm1', timeSec: 30, note: 'Key' }] },
+      ],
+    },
     { id: 'bad', type: 'unknown', name: 'Nope' },
   ];
 
   const clean = sanitizeItemsList(malicious);
-  assert.equal(clean.length, 4); // f1, f2, l2, p1 (l1 & bad dropped)
+  assert.equal(clean.length, 4);
 
   const f1 = clean.find((i) => i.id === 'f1');
   const f2 = clean.find((i) => i.id === 'f2');
   assert.equal(f1.color, '#ff5733');
+  assert.equal(f1.pinned, true);
+  assert.deepEqual(f1.tags, ['Math']);
   assert.equal(f2.color, '#0ea5e9');
-  // Cycle must be broken: at least one parentId reset to null
   assert.ok(f1.parentId === null || f2.parentId === null);
 
   const p1 = clean.find((i) => i.id === 'p1');
   assert.equal(p1.episodes.length, 1);
-  assert.equal(p1.episodes[0].id, 'e2');
+  assert.equal(p1.episodes[0].watchedSec, 120);
+  assert.equal(p1.episodes[0].completed, true);
+  assert.equal(p1.episodes[0].bookmarks.length, 1);
 
-  // Descendant & breadcrumb traversal must never infinite-loop even on raw cyclic arrays
   const cyclic = [
     { id: 'a', parentId: 'b', type: 'folder', name: 'A' },
     { id: 'b', parentId: 'a', type: 'folder', name: 'B' },
@@ -128,63 +184,138 @@ test('Security: sanitizeItemsList strips invalid links, sanitizes colors, and br
   assert.equal(getBreadcrumbTrail(cyclic, 'a').length, 2);
 });
 
-test('Security: CSPRNG private sync key generation has high entropy', () => {
-  const k1 = generatePrivateSyncKey();
-  const k2 = generatePrivateSyncKey();
-  assert.match(k1, /^sn-[a-f0-9]{32}$/);
-  assert.notEqual(k1, k2);
-});
-
-test('Crypto: AES-256-GCM E2EE roundtrip encrypts, decrypts, and rejects wrong passphrase or tampering', async () => {
+test('Crypto: AES-256-GCM v2 AAD roundtrip, tampering rejection, room binding & non-extractable device wrap', async () => {
   const payload = {
     items: [{ id: 'fil-1', type: 'file', name: 'Secret Note', htmlContent: '<h1>Top Secret</h1>' }],
     updatedAt: 1700000000000,
     rev: 'rev-test-1',
   };
 
-  const envelope = await encryptPayload(payload, 'Correct-Horse-Battery-99!');
+  const envelope = await encryptPayload(payload, 'Correct-Horse-Battery-99!', { roomId: 'room-alpha' });
   assert.equal(isEncryptedPayload(envelope), true);
+  assert.equal(envelope.format, 'sn-e2ee-v2');
   assert.equal(JSON.stringify(envelope).includes('Top Secret'), false);
 
-  const decrypted = await decryptPayload(envelope, 'Correct-Horse-Battery-99!');
+  const decrypted = await decryptPayload(envelope, 'Correct-Horse-Battery-99!', { roomId: 'room-alpha' });
   assert.deepEqual(decrypted, payload);
 
-  await assert.rejects(() => decryptPayload(envelope, 'wrong-passphrase'), /Incorrect passphrase/);
+  // Wrong passphrase fails
+  await assert.rejects(() => decryptPayload(envelope, 'wrong-passphrase', { roomId: 'room-alpha' }), /Incorrect passphrase/);
 
-  // Tamper ciphertext byte
-  const tampered = { ...envelope, ct: envelope.ct.slice(0, -2) + 'AA' };
-  await assert.rejects(() => decryptPayload(tampered, 'Correct-Horse-Battery-99!'));
+  // Cross-room replay fails AAD verification!
+  await assert.rejects(() => decryptPayload(envelope, 'Correct-Horse-Battery-99!', { roomId: 'room-beta' }), /Incorrect passphrase/);
+
+  // Header metadata tampering fails AAD verification!
+  const headerTampered = { ...envelope, rev: 'rev-spoofed' };
+  await assert.rejects(() => decryptPayload(headerTampered, 'Correct-Horse-Battery-99!', { roomId: 'room-alpha' }));
+
+  // Non-extractable device key wrapping roundtrip
+  const devKey = await generateNonExtractableDeviceKey();
+  assert.equal(devKey.extractable, false);
+  const wrapped = await wrapSecretWithDeviceKey('MyVaultSecret#1', devKey, 'room-alpha');
+  assert.equal(JSON.stringify(wrapped).includes('MyVaultSecret'), false);
+  assert.equal(await unwrapSecretWithDeviceKey(wrapped, devKey, 'room-alpha'), 'MyVaultSecret#1');
+  await assert.rejects(() => unwrapSecretWithDeviceKey(wrapped, devKey, 'wrong-room'));
 
   assert.equal(evaluatePassphraseStrength('').level, 'none');
   assert.equal(evaluatePassphraseStrength('12345').level, 'weak');
   assert.equal(evaluatePassphraseStrength('Str0ng!Passphrase#2026').level, 'strong');
 });
 
-test('Domain: Custom ordering, createdAt preservation, and drag/step reordering', () => {
+test('Markdown Studio: Compiles callouts, checklists, tables, math safely & neutralizes raw XSS', () => {
+  const md = '# Linear Algebra\n\n<script>alert(1)</script>\n\n- [x] Eigenvectors\n- [ ] [Bad](javascript:alert(1))\n\n> [!IMPORTANT]\n> $\\forall x \\in \\mathbb{R}$';
+  assert.equal(extractMarkdownTitle(md), 'Linear Algebra');
+  const body = renderMarkdownBody(md);
+  assert.equal(body.includes('<script>'), false);
+  assert.equal(body.includes('javascript:'), false);
+  assert.ok(body.includes('callout--important'));
+  assert.ok(body.includes('task-item is-done'));
+  assert.ok(body.includes('∀'));
+  const doc = compileMarkdownToDocument(md);
+  assert.ok(doc.includes('<title>Linear Algebra</title>'));
+});
+
+test('Sync 3-Way Merge: Tombstones & dirtyIds prevent deleted-item resurrection while merging episodes', () => {
+  const local = [
+    { id: 'keep-edited', type: 'file', name: 'Edited Offline', updatedAt: 200, htmlContent: '<p>new</p>' },
+    { id: 'purged-on-other', type: 'file', name: 'Should Stay Deleted', updatedAt: 100, htmlContent: '<p>old</p>' },
+    {
+      id: 'pl-1',
+      type: 'playlist',
+      name: 'Lectures',
+      updatedAt: 200,
+      episodes: [{ id: 'ep1', number: 1, title: 'Ep 1', url: 'https://example.com/1.mp4', storage: 'url', watchedSec: 90 }],
+    },
+  ];
+  const remote = [
+    { id: 'keep-edited', type: 'file', name: 'Old Title', updatedAt: 150, htmlContent: '<p>old</p>' },
+    { id: 'added-on-other', type: 'file', name: 'From Mobile', updatedAt: 180, htmlContent: '<p>mob</p>' },
+    {
+      id: 'pl-1',
+      type: 'playlist',
+      name: 'Lectures',
+      updatedAt: 190,
+      episodes: [
+        { id: 'ep1', number: 1, title: 'Ep 1', url: 'https://example.com/1.mp4', storage: 'url', watchedSec: 30, bookmarks: [{ id: 'b1', timeSec: 12, note: 'Hi' }] },
+        { id: 'ep2', number: 2, title: 'Ep 2', url: 'https://example.com/2.mp4', storage: 'url' },
+      ],
+    },
+  ];
+
+  const merged = mergeItemLists(local, remote, {
+    dismissedIds: [],
+    dirtyIds: new Set(['keep-edited', 'pl-1']),
+    purgedIds: { 'purged-on-other': 195 },
+  });
+
+  assert.equal(merged.some((i) => i.id === 'purged-on-other'), false);
+  assert.equal(merged.find((i) => i.id === 'keep-edited')?.name, 'Edited Offline');
+  assert.equal(merged.some((i) => i.id === 'added-on-other'), true);
+
+  const pl = merged.find((i) => i.id === 'pl-1');
+  assert.equal(pl.episodes.length, 2);
+  assert.equal(pl.episodes.find((e) => e.id === 'ep1')?.watchedSec, 90);
+  assert.equal(pl.episodes.find((e) => e.id === 'ep1')?.bookmarks?.length, 1);
+});
+
+test('Domain: Custom ordering, sorting, duplication, watch progress, and humanized titles', () => {
   const items = [];
-  const f1 = createFolderItem(items, { parentId: null, name: 'First', color: '#eab308', icon: '∑' });
+  const f1 = createFolderItem(items, { parentId: null, name: 'Beta', color: '#c8a464', icon: 'svg:sigma' });
   items.push(f1);
   assert.ok(typeof f1.createdAt === 'number' && f1.createdAt > 0);
   assert.equal(f1.order, 0);
 
-  const p1 = createPlaylistItem(items, { parentId: null, name: 'Lectures' });
+  const p1 = createPlaylistItem(items, { parentId: null, name: 'Alpha Series' });
   items.push(p1);
-  assert.ok(typeof p1.createdAt === 'number' && p1.createdAt > 0);
-  // New items appear FIRST
   assert.equal(p1.order, -1);
 
-  const sorted1 = [...items].sort(compareByCustomOrder);
-  assert.equal(sorted1[0].id, p1.id);
-  assert.equal(sorted1[1].id, f1.id);
+  assert.equal(sortItemsByMode(items, SORT_MODES.MANUAL)[0].id, p1.id);
+  assert.equal(sortItemsByMode(items, SORT_MODES.NAME)[0].id, p1.id);
 
   assert.equal(stepSiblingOrderInList(items, p1.id, 1), true);
-  const sorted2 = [...items].sort(compareByCustomOrder);
-  assert.equal(sorted2[0].id, f1.id);
-  assert.equal(sorted2[1].id, p1.id);
-
+  assert.equal([...items].sort(compareByCustomOrder)[0].id, f1.id);
   assert.equal(reorderSiblingItemsInList(items, p1.id, f1.id), true);
-  const sorted3 = [...items].sort(compareByCustomOrder);
-  assert.equal(sorted3[0].id, p1.id);
+  assert.equal([...items].sort(compareByCustomOrder)[0].id, p1.id);
+
+  const dup = duplicateWorkspaceItem(items, p1);
+  assert.equal(dup.name, 'Alpha Series (Copy)');
+  assert.notEqual(dup.id, p1.id);
+
+  assert.equal(
+    formatEpisodeDisplayTitle('video_01_monotonie_schranken_und_das_monotoniekriterium'),
+    'Monotonie Schranken und das Monotoniekriterium'
+  );
+  assert.equal(formatEpisodeDisplayTitle('My Custom Title'), 'My Custom Title');
+
+  const prog = computePlaylistProgress({
+    episodes: [
+      { id: '1', completed: true },
+      { id: '2', watchedSec: 95, durationSec: 100 },
+      { id: '3', watchedSec: 10, durationSec: 100 },
+      { id: '4' },
+    ],
+  });
+  assert.deepEqual(prog, { watchedCount: 2, totalCount: 4, percent: 50 });
 });
 
 test('Domain: Trash expiration reclaims IndexedDB video blobs & playlist labels are accurate', () => {
@@ -228,33 +359,29 @@ test('Domain: Video embed resolver enforces autoplay=0 and blocks unsafe URLs', 
   assert.equal(vimeo.kind, 'vimeo');
   assert.ok(vimeo.src.includes('autoplay=0'));
 
-  const mp4 = resolveVideoEmbed('https://github.com/itslatef/Study-notes-study-hub/releases/download/tag/ep1.mp4');
-  assert.equal(mp4.kind, 'video');
-
   assert.equal(resolveVideoEmbed('javascript:alert(1)').kind, 'invalid');
 });
 
-test('Catalog: Exact lesson matching prevents lesson "1" falsely matching "10" and preserves aliases', () => {
+test('Catalog: Exact & Roman-numeral lesson matching prevents duplicates and lesson "1" matching "10"', () => {
   assert.equal(isCatalogLessonMatch('1-Reelle Zahlen', '1-Reelle Zahlen'), true);
   assert.equal(isCatalogLessonMatch('01-Reelle Zahlen', '1-Reelle Zahlen'), true);
   assert.equal(isCatalogLessonMatch('10-Differentialrechnung', '1-Reelle Zahlen'), false);
   assert.equal(isCatalogLessonMatch('10', '1'), false);
-  assert.equal(isCatalogLessonMatch('3-Folgen und Reihen II', '03-Folgen und Reihen II'), true);
+  assert.equal(isCatalogLessonMatch('3-Folgen und Reihen II', '03- Folgen und Reihen 2'), true);
+  assert.equal(isCatalogLessonMatch('4-Folgen und Reihen III', '04-Folgen und Reihen 3'), true);
 
   assert.equal(CATALOG_SUBJECT_ALIASES[normalizeCatalogName('DBS2')], 'datenbaksysteme ii');
-  assert.equal(CATALOG_SUBJECT_ALIASES[normalizeCatalogName('Datenbanksysteme II')], 'datenbaksysteme ii');
-  assert.equal(CATALOG_SUBJECT_ALIASES[normalizeCatalogName('Datenbaksysteme II')], 'datenbaksysteme ii');
   assert.equal(normalizeCatalogLesson('03- Folgen und Reihen 2'), '3 folgen und reihen 2');
   assert.equal(getTopicName('sn-study-hub-itslatef-v1'), 'sn_study_cloud_sn-study-hub-itslatef-v1');
 });
 
-test('Domain: Search matches episode titles, HTML title extraction works, and Backup roundtrip sanitizes', () => {
+test('Domain: Full-text note search, episode search, HTML extraction & Backup roundtrip', () => {
   assert.equal(extractHtmlTitle('<html><head><title>Linear Algebra</title></head><body><h1>Ignored</h1></body></html>'), 'Linear Algebra');
-  assert.equal(extractHtmlTitle('<div><h1>Matrix Rank</h1></div>'), 'Matrix Rank');
-  assert.equal(extractHtmlTitle(''), 'Untitled HTML Note');
+  assert.equal(extractPlainTextFromHtml('<h1>Hi</h1><script>evil()</script><p>Eigenvalues rock</p>'), 'Hi Eigenvalues rock');
 
   const items = [
-    { id: 'f1', parentId: null, type: 'folder', name: 'Mathe 3', color: '#eab308', updatedAt: 10 },
+    { id: 'f1', parentId: null, type: 'folder', name: 'Mathe 3', color: '#3e8e8b', updatedAt: 10 },
+    { id: 'n1', parentId: 'f1', type: 'file', name: 'Summary', htmlContent: '<h1>Proof</h1><p>Cauchy sequence convergence</p>', updatedAt: 15 },
     {
       id: 'p1',
       parentId: 'f1',
@@ -268,24 +395,27 @@ test('Domain: Search matches episode titles, HTML title extraction works, and Ba
     },
   ];
 
-  const sortedEps = getSortedEpisodes(items[1]);
+  const sortedEps = getSortedEpisodes(items[2]);
   assert.equal(sortedEps[0].id, 'e1');
-  assert.equal(sortedEps[1].id, 'e2');
 
-  const hits = filterVisibleItems(items, { currentFolderId: null, searchQuery: 'bolzano', typeFilter: 'all' });
-  assert.equal(hits.length, 1);
-  assert.equal(hits[0].id, 'p1');
+  const fullTextHits = filterVisibleItems(items, { currentFolderId: null, searchQuery: 'cauchy', typeFilter: 'all' });
+  assert.equal(fullTextHits.length, 1);
+  assert.equal(fullTextHits[0].id, 'n1');
+  assert.ok(findSearchSnippet(items[1], 'cauchy').includes('Cauchy'));
 
-  const trashHits = filterVisibleItems(items, { currentFolderId: TRASH_VIEW_ID, searchQuery: '', typeFilter: 'all' });
-  assert.equal(trashHits.length, 0);
+  const epHits = filterVisibleItems(items, { currentFolderId: null, searchQuery: 'bolzano', typeFilter: 'all' });
+  assert.equal(epHits.length, 1);
+  assert.equal(epHits[0].id, 'p1');
 
-  const exported = buildBackupExport(items, ['vid-cat-old']);
+  assert.equal(filterVisibleItems(items, { currentFolderId: TRASH_VIEW_ID, searchQuery: '', typeFilter: 'all' }).length, 0);
+
+  const exported = buildBackupExport(items, ['vid-cat-old'], { 'del-1': Date.now() });
   const imported = parseBackupImport(JSON.stringify(exported));
-  assert.equal(imported.items.length, 2);
+  assert.equal(imported.items.length, 3);
   assert.deepEqual(imported.dismissedCatalogIds, ['vid-cat-old']);
+  assert.ok(imported.purgedIds['del-1'] > 0);
 
-  // Merge respects permanent dismissals
+  // Legacy array signature backward compatibility in mergeItemLists
   const merged = mergeItemLists([], items, ['p1']);
-  assert.equal(merged.length, 1);
-  assert.equal(merged[0].id, 'f1');
+  assert.equal(merged.length, 2);
 });

@@ -1,11 +1,15 @@
 /**
  * Zero-Knowledge Client-Side End-to-End Encryption (E2EE)
- * Uses native Web Crypto API: AES-256-GCM + PBKDF2-SHA256 (250,000 iterations).
- * Zero external crypto libraries; works in all modern browsers and Node.js 20+.
+ * - Native Web Crypto API: AES-256-GCM + PBKDF2-SHA256 (310,000 iterations, OWASP standard)
+ * - `sn-e2ee-v2`: Binds envelope header & room metadata via AES-GCM Additional Authenticated Data (AAD)
+ *   preventing metadata tampering and cross-room replay attacks.
+ * - Backward-compatible decryption for `sn-e2ee-v1` snapshots.
+ * - Non-extractable device CryptoKey wrapping so passphrases NEVER sit in plaintext localStorage.
  */
 
-const E2EE_FORMAT = 'sn-e2ee-v1';
-const PBKDF2_ITERATIONS = 250000;
+const E2EE_FORMAT_V1 = 'sn-e2ee-v1';
+const E2EE_FORMAT_V2 = 'sn-e2ee-v2';
+const PBKDF2_ITERATIONS = 310000;
 const SALT_BYTES = 16;
 const IV_BYTES = 12;
 
@@ -25,6 +29,19 @@ function base64ToBytes(b64) {
     bytes[i] = binary.charCodeAt(i);
   }
   return bytes;
+}
+
+function buildEnvelopeAad({ format, alg, kdf, iter, room, updatedAt, rev }) {
+  const canonical = JSON.stringify({
+    format,
+    alg,
+    kdf,
+    iter,
+    room: String(room || ''),
+    updatedAt: Number(updatedAt) || 0,
+    rev: rev || null,
+  });
+  return new TextEncoder().encode(canonical);
 }
 
 async function deriveAesKey(passphrase, salt, iterations = PBKDF2_ITERATIONS) {
@@ -51,7 +68,7 @@ async function deriveAesKey(passphrase, salt, iterations = PBKDF2_ITERATIONS) {
 }
 
 /**
- * Detect whether a cloud snapshot is an E2EE encrypted envelope.
+ * Detect whether a cloud snapshot or backup file is an E2EE encrypted envelope (`v1` or `v2`).
  * @param {unknown} payload
  * @returns {boolean}
  */
@@ -59,7 +76,7 @@ export function isEncryptedPayload(payload) {
   return Boolean(
     payload &&
     typeof payload === 'object' &&
-    payload.format === E2EE_FORMAT &&
+    (payload.format === E2EE_FORMAT_V2 || payload.format === E2EE_FORMAT_V1) &&
     typeof payload.salt === 'string' &&
     typeof payload.iv === 'string' &&
     typeof payload.ct === 'string'
@@ -67,13 +84,14 @@ export function isEncryptedPayload(payload) {
 }
 
 /**
- * Encrypt a workspace payload with AES-256-GCM.
- * Outer envelope only exposes non-sensitive sync metadata (`updatedAt`, `rev`).
+ * Encrypt a workspace or backup payload with AES-256-GCM + AAD (`sn-e2ee-v2`).
+ * Outer envelope exposes only non-sensitive sync routing metadata, all cryptographically bound via AAD.
  * @param {object} plainPayload
  * @param {string} passphrase
+ * @param {{ roomId?: string }} [options]
  * @returns {Promise<object>}
  */
-export async function encryptPayload(plainPayload, passphrase) {
+export async function encryptPayload(plainPayload, passphrase, options = {}) {
   if (!passphrase || typeof passphrase !== 'string') {
     throw new Error('Encryption passphrase is required');
   }
@@ -81,34 +99,49 @@ export async function encryptPayload(plainPayload, passphrase) {
   const iv = globalThis.crypto.getRandomValues(new Uint8Array(IV_BYTES));
   const key = await deriveAesKey(passphrase, salt, PBKDF2_ITERATIONS);
 
+  const updatedAt = plainPayload.updatedAt || Date.now();
+  const rev = plainPayload.rev || null;
+  const room = String(options.roomId || '');
+
+  const aad = buildEnvelopeAad({
+    format: E2EE_FORMAT_V2,
+    alg: 'AES-GCM',
+    kdf: 'PBKDF2-SHA256',
+    iter: PBKDF2_ITERATIONS,
+    room,
+    updatedAt,
+    rev,
+  });
+
   const encoded = new TextEncoder().encode(JSON.stringify(plainPayload));
   const cipherBuf = await globalThis.crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv },
+    { name: 'AES-GCM', iv, additionalData: aad },
     key,
     encoded
   );
 
   return {
-    format: E2EE_FORMAT,
+    format: E2EE_FORMAT_V2,
     alg: 'AES-GCM',
     kdf: 'PBKDF2-SHA256',
     iter: PBKDF2_ITERATIONS,
     salt: bytesToBase64(salt),
     iv: bytesToBase64(iv),
     ct: bytesToBase64(new Uint8Array(cipherBuf)),
-    updatedAt: plainPayload.updatedAt || Date.now(),
-    rev: plainPayload.rev || null,
+    updatedAt,
+    rev,
   };
 }
 
 /**
- * Decrypt an E2EE envelope back into the plaintext workspace payload.
- * Throws a clean error if the passphrase is wrong or ciphertext was tampered with.
+ * Decrypt an `sn-e2ee-v2` (AAD-verified) or legacy `sn-e2ee-v1` envelope back into plaintext JSON.
+ * Throws a clean error if the passphrase is wrong, room mismatches, or ciphertext/header was tampered with.
  * @param {object} envelope
  * @param {string} passphrase
+ * @param {{ roomId?: string }} [options]
  * @returns {Promise<object>}
  */
-export async function decryptPayload(envelope, passphrase) {
+export async function decryptPayload(envelope, passphrase, options = {}) {
   if (!isEncryptedPayload(envelope)) {
     throw new Error('Invalid encrypted payload format');
   }
@@ -121,20 +154,87 @@ export async function decryptPayload(envelope, passphrase) {
   const ct = base64ToBytes(envelope.ct);
   const iterations = Number.isInteger(envelope.iter) && envelope.iter >= 100000 && envelope.iter <= 2000000
     ? envelope.iter
-    : PBKDF2_ITERATIONS;
+    : 250000;
 
   const key = await deriveAesKey(passphrase, salt, iterations);
+
+  const decryptParams = { name: 'AES-GCM', iv };
+  if (envelope.format === E2EE_FORMAT_V2) {
+    decryptParams.additionalData = buildEnvelopeAad({
+      format: envelope.format,
+      alg: envelope.alg || 'AES-GCM',
+      kdf: envelope.kdf || 'PBKDF2-SHA256',
+      iter: iterations,
+      room: String(options.roomId || ''),
+      updatedAt: envelope.updatedAt || 0,
+      rev: envelope.rev || null,
+    });
+  }
+
   try {
-    const plainBuf = await globalThis.crypto.subtle.decrypt(
-      { name: 'AES-GCM', iv },
-      key,
-      ct
-    );
+    const plainBuf = await globalThis.crypto.subtle.decrypt(decryptParams, key, ct);
     const decoded = new TextDecoder().decode(plainBuf);
     return JSON.parse(decoded);
   } catch {
     throw new Error('Incorrect passphrase or corrupted encrypted snapshot');
   }
+}
+
+/**
+ * Generate a NON-EXTRACTABLE AES-256-GCM device key for IndexedDB vault storage.
+ * Raw key bytes can never be exported by JavaScript once created.
+ * @returns {Promise<CryptoKey>}
+ */
+export async function generateNonExtractableDeviceKey() {
+  return globalThis.crypto.subtle.generateKey(
+    { name: 'AES-GCM', length: 256 },
+    false, // extractable = false!
+    ['encrypt', 'decrypt']
+  );
+}
+
+/**
+ * Encrypt a passphrase with the local non-extractable device CryptoKey.
+ * @param {string} passphrase
+ * @param {CryptoKey} deviceKey
+ * @param {string} [context='']
+ * @returns {Promise<{ iv: string, ct: string }>}
+ */
+export async function wrapSecretWithDeviceKey(passphrase, deviceKey, context = '') {
+  const iv = globalThis.crypto.getRandomValues(new Uint8Array(IV_BYTES));
+  const encoded = new TextEncoder().encode(passphrase);
+  const aad = new TextEncoder().encode(`folio-device-wrap:${context}`);
+  const ctBuf = await globalThis.crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv, additionalData: aad },
+    deviceKey,
+    encoded
+  );
+  return {
+    iv: bytesToBase64(iv),
+    ct: bytesToBase64(new Uint8Array(ctBuf)),
+  };
+}
+
+/**
+ * Decrypt a locally wrapped passphrase using the non-extractable device CryptoKey.
+ * @param {{ iv: string, ct: string }} wrapped
+ * @param {CryptoKey} deviceKey
+ * @param {string} [context='']
+ * @returns {Promise<string>}
+ */
+export async function unwrapSecretWithDeviceKey(wrapped, deviceKey, context = '') {
+  if (!wrapped || typeof wrapped.iv !== 'string' || typeof wrapped.ct !== 'string') {
+    throw new Error('Invalid wrapped secret');
+  }
+  const iv = base64ToBytes(wrapped.iv);
+  const ct = base64ToBytes(wrapped.ct);
+  const aad = new TextEncoder().encode(`folio-device-wrap:${context}`);
+  const plainBuf = await globalThis.crypto.subtle.decrypt(
+    { name: 'AES-GCM', iv, additionalData: aad },
+    deviceKey,
+    ct
+  );
+  return new TextDecoder().decode(plainBuf);
 }
 
 /**
@@ -151,7 +251,7 @@ export function evaluatePassphraseStrength(passphrase) {
   if (/[a-z]/.test(s) && /[A-Z]/.test(s)) score++;
   if (/\d/.test(s) && /[^a-zA-Z0-9]/.test(s)) score++;
 
-  if (score <= 1) return { score, label: 'Weak — use 12+ characters', level: 'weak' };
-  if (score <= 2) return { score, label: 'Fair — add symbols or length', level: 'fair' };
-  return { score, label: 'Strong — AES-256-GCM Ready', level: 'strong' };
+  if (score <= 1) return { score, label: 'Weak — use at least 12 characters', level: 'weak' };
+  if (score <= 2) return { score, label: 'Fair — add symbols, digits, or length', level: 'fair' };
+  return { score, label: 'Strong — AES-256-GCM + AAD Ready', level: 'strong' };
 }

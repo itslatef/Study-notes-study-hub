@@ -1,17 +1,18 @@
 /**
- * Study Notes — Hardened Offline-First PWA Service Worker
- * Rule 4: NEVER intercepts cross-origin requests (ntfy.sh, Firebase, GitHub Releases, Google Drive).
+ * Folio — Hardened Offline-First PWA Service Worker
+ * Rule 4: NEVER intercepts cross-origin requests (ntfy.sh, GitHub API, Firebase, GitHub Releases, Google Drive).
  * Precaches all local static assets for 100% offline launch.
  */
-const CACHE_NAME = 'sn-study-hub-v27';
+const CACHE_NAME = 'sn-study-hub-v28';
 const ASSETS = [
   './',
   './index.html',
   './manifest.json',
+  './favicon.svg',
   './icon-192.png',
   './icon-512.png',
-  './css/tokens.css?v=27',
-  './css/app.css?v=27',
+  './css/tokens.css?v=28',
+  './css/app.css?v=28',
   './js/config.js',
   './js/constants.js',
   './js/icons.js',
@@ -19,6 +20,7 @@ const ASSETS = [
   './js/crypto.js',
   './js/storage.js',
   './js/state.js',
+  './js/markdown.js',
   './js/items.js',
   './js/sync.js',
   './js/uploader.js',
@@ -28,8 +30,10 @@ const ASSETS = [
   './js/ui/grid.js',
   './js/ui/viewer.js',
   './js/ui/playlist.js',
+  './js/ui/palette.js',
+  './js/ui/timer.js',
   './js/ui/modals.js',
-  './js/main.js?v=27',
+  './js/main.js?v=28',
 ];
 
 self.addEventListener('install', (event) => {

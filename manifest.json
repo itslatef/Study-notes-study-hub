@@ -1,13 +1,13 @@
 {
-  "name": "Study Notes",
-  "short_name": "Study Notes",
-  "description": "End-to-end encrypted, offline-first Study Notes, HTML Lesson Viewer & Video Series Cloud Workspace",
+  "name": "Folio — Knowledge & Lecture Vault",
+  "short_name": "Folio",
+  "description": "End-to-end encrypted, offline-first academic knowledge archive, interactive note studio, and lecture video vault.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#0e0f12",
-  "theme_color": "#0e0f12",
+  "background_color": "#0c0d10",
+  "theme_color": "#0c0d10",
   "icons": [
     {
       "src": "./icon-192.png",
@@ -20,6 +20,11 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
+    },
+    {
+      "src": "./favicon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
     }
   ]
 }

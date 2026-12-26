@@ -1,19 +1,37 @@
 /**
- * Application Bootstrap & Delegated Event Coordinator.
- * Wires storage, sync, security, viewers, drag-and-drop, keyboard shortcuts, and PWA SW.
+ * Folio — Application Bootstrap & Delegated Event Coordinator.
+ * Wires non-extractable vault storage, multi-provider cloud sync, Markdown/HTML Note Studio,
+ * Command Palette, Focus Timer, Video Learning Studio, Idle Auto-Lock, Drag-and-Drop, and PWA SW.
  */
 import { APP_CONFIG } from './config.js';
-import { ITEM_TYPES, TRASH_VIEW_ID } from './constants.js';
-import { hydrateStaticIcons, icon } from './icons.js';
+import {
+  ITEM_TYPES,
+  TRASH_VIEW_ID,
+  STARRED_VIEW_ID,
+  RECENT_VIEW_ID,
+  SPECIAL_VIEW_IDS,
+  SORT_MODES,
+  SYNC_PROVIDERS,
+} from './constants.js';
+import { hydrateStaticIcons } from './icons.js';
 import {
   generatePrivateSyncKey,
   generateSecureId,
   isSafeHttpUrl,
   normalizeUserUrl,
   sanitizeFirebaseUrl,
+  sanitizeCustomSyncUrl,
+  sanitizeGistId,
   sanitizeGdriveUrl,
   sanitizeItemsList,
+  sanitizePurgedIds,
+  sanitizeTags,
 } from './security.js';
+import {
+  encryptPayload,
+  decryptPayload,
+  isEncryptedPayload,
+} from './crypto.js';
 import {
   readLocalState,
   writeVideoBlob,
@@ -24,6 +42,10 @@ import {
 } from './storage.js';
 import {
   state,
+  applyTheme,
+  hydrateVaultPassphrase,
+  markItemsDirty,
+  recordPurgedItems,
   loadNavPosition,
   saveNavPosition,
   pushHistoryState,
@@ -36,6 +58,7 @@ import {
   createFolderItem,
   createLinkItem,
   createPlaylistItem,
+  duplicateWorkspaceItem,
   extractEpisodeNumber,
   extractHtmlTitle,
   extractVideoBlobIds,
@@ -49,20 +72,26 @@ import {
   stepSiblingOrderInList,
 } from './items.js';
 import {
+  compileMarkdownToDocument,
+  extractMarkdownTitle,
+} from './markdown.js';
+import {
   registerSyncHooks,
   pushToCloud,
+  forcePushLocalSnapshot,
   pullFromCloud,
   subscribeRealtimeCloud,
   startAutoSyncListeners,
   updateSyncConfiguration,
   unlockEncryptedWorkspace,
+  persistLocalSnapshot,
 } from './sync.js';
 import { uploadVideosBatchToGoogleDrive } from './uploader.js';
 import { showToast, confirmDialog } from './ui/toast.js';
 import { renderSidebarTree, renderSyncStatusFooter, toggleMobileSidebar } from './ui/sidebar.js';
 import { renderBreadcrumbs, renderBulkBar, renderWorkspaceToolbar } from './ui/breadcrumbs.js';
 import { renderGrid, setOpenCardMenuDom, updateCardSelectionDom } from './ui/grid.js';
-import { openViewer, closeViewerDom, closeViewer, downloadActiveHtmlNote } from './ui/viewer.js';
+import { openViewer, closeViewerDom, closeViewer, printActiveNote, downloadActiveHtmlNote } from './ui/viewer.js';
 import {
   openPlaylistViewer,
   closePlaylistViewerDom,
@@ -70,6 +99,12 @@ import {
   renderPlaylistViewer,
   renderEpisodeSidebarList,
   applyPlaybackSpeed,
+  togglePictureInPicture,
+  setPlaylistSidebarTab,
+  addBookmarkAtCurrentTime,
+  deleteBookmarkById,
+  toggleActiveEpisodeWatched,
+  seekActiveVideoTo,
 } from './ui/playlist.js';
 import {
   renderFolderPickers,
@@ -78,13 +113,25 @@ import {
   openFileModal,
   closeFileModal,
   setFileModalTab,
+  setFileEditorMode,
+  updateNoteStudioPreview,
+  insertMarkdownSnippet,
+  applyNoteTemplate,
   openLinkModal,
   closeLinkModal,
   openMoveModal,
   closeMoveModal,
   openCloudModal,
   closeCloudModal,
+  setSettingsTab,
+  setSyncProviderDraft,
+  getSelectedProviderDraft,
+  renderSyncHealthDiagnostics,
+  renderSecurityPosture,
   updatePassphraseMeter,
+  openBackupCryptoModal,
+  getBackupCryptoCallback,
+  closeBackupCryptoModal,
   openUnlockModal,
   closeUnlockModal,
   openPlaylistModal,
@@ -94,6 +141,24 @@ import {
   closeAllModalsDom,
   closeActiveModal,
 } from './ui/modals.js';
+import {
+  registerPaletteActions,
+  openPaletteModal,
+  closePaletteModal,
+  renderPaletteResults,
+  movePaletteSelection,
+  executePaletteEntry,
+} from './ui/palette.js';
+import {
+  setTimerPreset,
+  toggleTimerStartPause,
+  resetFocusTimer,
+  toggleTimerPopover,
+} from './ui/timer.js';
+
+function parseTagInput(raw) {
+  return sanitizeTags(String(raw || '').split(','));
+}
 
 function expandAncestors(folderId) {
   const trail = getBreadcrumbTrail(state.items, folderId);
@@ -105,6 +170,7 @@ function expandAncestors(folderId) {
 function purgeExpiredTrashWithCleanup() {
   const res = computePurgedTrash(state.items, Date.now());
   if (!res.changed) return false;
+  recordPurgedItems(res.purged.map((i) => i.id));
   state.items = res.items;
   if (res.removedBlobIds.length > 0) {
     deleteVideoBlobs(res.removedBlobIds).catch(() => {});
@@ -120,6 +186,9 @@ function renderAll() {
   renderBulkBar();
   renderWorkspaceToolbar();
   renderGrid();
+  if (state.activeModal === 'cloud' && state.activeSettingsTab === 'sync') {
+    renderSyncHealthDiagnostics();
+  }
 }
 
 function navigateToFolder(folderId) {
@@ -130,12 +199,23 @@ function navigateToFolder(folderId) {
   if (folderId === TRASH_VIEW_ID) {
     state.selectMode = false;
     state.typeFilter = 'all';
+    state.tagFilter = '';
   }
-  if (folderId && folderId !== TRASH_VIEW_ID) {
+  if (folderId && !SPECIAL_VIEW_IDS.has(folderId)) {
     expandAncestors(folderId);
   }
   pushHistoryState();
   renderAll();
+}
+
+function toggleCreateMenu(forceState) {
+  const menu = document.getElementById('topbarCreateMenu');
+  const btn = document.getElementById('topbarCreateBtn');
+  if (!menu || !btn) return;
+  const isHidden = menu.classList.contains('hidden');
+  const shouldOpen = typeof forceState === 'boolean' ? forceState : isHidden;
+  menu.classList.toggle('hidden', !shouldOpen);
+  btn.setAttribute('aria-expanded', String(shouldOpen));
 }
 
 function toggleFabMenu(forceState) {
@@ -147,6 +227,19 @@ function toggleFabMenu(forceState) {
   menu.classList.toggle('hidden', !shouldOpen);
   btn.classList.toggle('is-open', shouldOpen);
   btn.setAttribute('aria-expanded', String(shouldOpen));
+}
+
+function lockVaultNow() {
+  if (!state.e2eePassphrase) {
+    showToast('Set a Vault Encryption Passphrase in Security settings first', 'warning');
+    return;
+  }
+  state.manualVaultLocked = true;
+  closeAllModalsDom();
+  closeViewerDom();
+  closePlaylistViewerDom();
+  renderSyncStatusFooter();
+  openUnlockModal(false);
 }
 
 function recordCatalogDismissals(itemsToPurge) {
@@ -170,6 +263,7 @@ async function applyMoveToFolder(destFolderId) {
       item.updatedAt = now;
     }
   });
+  markItemsDirty([...movingSet]);
 
   if (targetParent) state.expandedFolders.add(targetParent);
   const movedCount = movingSet.size;
@@ -203,6 +297,7 @@ async function moveItemsToTrash(itemIds) {
       item.updatedAt = now;
     }
   });
+  markItemsDirty([...allToTrash]);
 
   ids.forEach((id) => state.selectedIds.delete(id));
   if (state.selectedIds.size === 0) state.selectMode = false;
@@ -229,10 +324,11 @@ async function restoreItemFromTrash(itemId) {
     if (idsToRestore.has(item.id)) {
       delete item.deletedAt;
       item.updatedAt = now;
+      delete state.purgedIds[item.id];
     }
   });
+  markItemsDirty([...idsToRestore]);
 
-  // Un-dismiss if restored
   state.dismissedCatalogIds = (state.dismissedCatalogIds || []).filter((id) => !idsToRestore.has(id));
 
   renderAll();
@@ -244,7 +340,7 @@ async function purgeItemForever(itemId) {
   const target = state.items.find((i) => i.id === itemId);
   if (!target) return;
 
-  const meta = getItemTypeMeta(target.type);
+  const meta = getItemTypeMeta(target.type, target);
   const ok = await confirmDialog({
     title: 'Delete Permanently?',
     message: `Permanently delete the ${meta.singular} "${target.name}"? This cannot be undone.`,
@@ -258,6 +354,7 @@ async function purgeItemForever(itemId) {
   );
   const removedItems = state.items.filter((i) => idsToRemove.has(i.id));
   recordCatalogDismissals(removedItems);
+  recordPurgedItems([...idsToRemove]);
 
   const blobIds = extractVideoBlobIds(removedItems);
   state.items = state.items.filter((i) => !idsToRemove.has(i.id));
@@ -271,28 +368,73 @@ async function purgeItemForever(itemId) {
   await pushToCloud();
 }
 
-async function importDroppedHtmlFiles(fileList) {
-  const htmlFiles = Array.from(fileList || []).filter(
-    (f) => /\.html?$/i.test(f.name) || f.type === 'text/html'
+async function toggleItemPin(itemId) {
+  const item = state.items.find((i) => i.id === itemId && !i.deletedAt);
+  if (!item) return;
+  item.pinned = !item.pinned;
+  if (!item.pinned) delete item.pinned;
+  item.updatedAt = Date.now();
+  markItemsDirty(item.id);
+  renderAll();
+  showToast(item.pinned ? `Starred "${item.name}"` : `Removed star from "${item.name}"`, 'info', 2200);
+  await pushToCloud();
+}
+
+async function handleDuplicateItem(itemId) {
+  const item = state.items.find((i) => i.id === itemId && !i.deletedAt);
+  if (!item) return;
+  const clone = duplicateWorkspaceItem(state.items, item);
+  if (!clone) return;
+  state.items.push(clone);
+  markItemsDirty(clone.id);
+  renderAll();
+  showToast(`Duplicated "${item.name}"`, 'success');
+  await pushToCloud();
+}
+
+async function importDroppedNoteFiles(fileList) {
+  const noteFiles = Array.from(fileList || []).filter((f) =>
+    /\.(html?|md|markdown|txt)$/i.test(f.name) ||
+    f.type === 'text/html' ||
+    f.type === 'text/markdown' ||
+    f.type === 'text/plain'
   );
-  if (htmlFiles.length === 0) return;
+  if (noteFiles.length === 0) return;
 
-  const targetParent = state.currentFolderId === TRASH_VIEW_ID ? null : state.currentFolderId;
+  const targetParent = SPECIAL_VIEW_IDS.has(state.currentFolderId) ? null : state.currentFolderId;
   let added = 0;
+  const addedIds = [];
 
-  for (const file of htmlFiles) {
+  for (const file of noteFiles) {
     try {
       const content = await file.text();
       if (!content.trim()) continue;
-      const detected = extractHtmlTitle(content);
-      const fallbackName = file.name.replace(/\.html?$/i, '').trim();
-      const name = detected !== 'Untitled HTML Note' ? detected : (fallbackName || detected);
-      const newFile = createFileItem(state.items, {
-        parentId: targetParent,
-        name,
-        htmlContent: content,
-      });
+      const isHtml = /\.html?$/i.test(file.name) || file.type === 'text/html';
+      const fallbackName = file.name.replace(/\.(html?|md|markdown|txt)$/i, '').trim();
+
+      let newFile;
+      if (isHtml) {
+        const detected = extractHtmlTitle(content);
+        const name = detected !== 'Untitled HTML Note' ? detected : (fallbackName || detected);
+        newFile = createFileItem(state.items, {
+          parentId: targetParent,
+          name,
+          htmlContent: content,
+        });
+      } else {
+        const detected = extractMarkdownTitle(content);
+        const name = detected !== 'Untitled Note' ? detected : (fallbackName || detected);
+        newFile = createFileItem(state.items, {
+          parentId: targetParent,
+          name,
+          markdownContent: content,
+          noteFormat: 'markdown',
+          htmlContent: compileMarkdownToDocument(content, name),
+        });
+      }
+
       state.items.push(newFile);
+      addedIds.push(newFile.id);
       added++;
     } catch {
       // Skip unreadable file
@@ -300,11 +442,39 @@ async function importDroppedHtmlFiles(fileList) {
   }
 
   if (added > 0) {
+    markItemsDirty(addedIds);
     if (targetParent) state.expandedFolders.add(targetParent);
     renderAll();
-    showToast(`Imported ${added} HTML ${added === 1 ? 'note' : 'notes'}`, 'success');
+    showToast(`Imported ${added} ${added === 1 ? 'document' : 'documents'}`, 'success');
     await pushToCloud();
   }
+}
+
+function triggerDownloadJson(obj, fileName) {
+  const blob = new Blob([JSON.stringify(obj, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function setupIdleAutoLock() {
+  let lastActivityAt = Date.now();
+  const bump = () => { lastActivityAt = Date.now(); };
+  ['pointerdown', 'keydown', 'scroll'].forEach((evt) =>
+    window.addEventListener(evt, bump, { passive: true })
+  );
+  setInterval(() => {
+    if (!state.autoLockMinutes || !state.e2eePassphrase) return;
+    if (state.e2eeLocked || state.manualVaultLocked) return;
+    if (Date.now() - lastActivityAt >= state.autoLockMinutes * 60 * 1000) {
+      lockVaultNow();
+    }
+  }, 15000);
 }
 
 function registerServiceWorker() {
@@ -326,7 +496,8 @@ function bindModalBackdrops() {
     ['moveModal', () => closeMoveModal()],
     ['playlistModal', () => closePlaylistModal()],
     ['episodeModal', () => closeEpisodeModal()],
-    ['unlockModal', () => closeUnlockModal()],
+    ['backupCryptoModal', () => closeBackupCryptoModal()],
+    ['paletteModal', () => closePaletteModal()],
   ];
 
   for (const [id, closer] of modalMap) {
@@ -340,11 +511,26 @@ function bindModalBackdrops() {
 
 function bindGlobalKeyboardShortcuts() {
   document.addEventListener('keydown', (e) => {
-    const tag = (e.target && e.target.tagName) ? e.target.tagName.toLowerCase() : '';
+    const tag = e.target?.tagName ? e.target.tagName.toLowerCase() : '';
     const isTyping = tag === 'input' || tag === 'textarea' || tag === 'select' || e.target?.isContentEditable;
 
-    // Ctrl+K / Cmd+K or `/` focuses workspace search
-    if (((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') || (!isTyping && e.key === '/' && !state.activeModal && !state.viewingFileId && !state.viewingPlaylistId)) {
+    // ⌘K / Ctrl+K opens Command Palette
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (state.activeModal === 'palette') closePaletteModal();
+      else if (!state.e2eeLocked && !state.manualVaultLocked) openPaletteModal();
+      return;
+    }
+
+    // Palette arrow & Enter navigation
+    if (state.activeModal === 'palette') {
+      if (e.key === 'ArrowDown') { e.preventDefault(); movePaletteSelection(1); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); movePaletteSelection(-1); return; }
+      if (e.key === 'Enter') { e.preventDefault(); executePaletteEntry(); return; }
+    }
+
+    // `/` focuses toolbar search when idle
+    if (!isTyping && e.key === '/' && !state.activeModal && !state.viewingFileId && !state.viewingPlaylistId) {
       e.preventDefault();
       const input = document.getElementById('searchInput');
       input?.focus();
@@ -352,28 +538,67 @@ function bindGlobalKeyboardShortcuts() {
       return;
     }
 
-    // Video Series keyboard navigation (Alt+Left / Alt+Right)
-    if (state.viewingPlaylistId && !state.activeModal && e.altKey) {
-      if (e.key === 'ArrowLeft') {
+    // Video Learning Studio shortcuts
+    if (state.viewingPlaylistId && !state.activeModal && !isTyping) {
+      if (e.altKey && e.key === 'ArrowLeft') {
         e.preventDefault();
         document.getElementById('playlistPrevBtn')?.click();
         return;
       }
-      if (e.key === 'ArrowRight') {
+      if (e.altKey && e.key === 'ArrowRight') {
         e.preventDefault();
         document.getElementById('playlistNextBtn')?.click();
         return;
       }
+      const video = document.querySelector('#playlistPlayerContainer video');
+      if (video) {
+        if (e.key === ' ') {
+          e.preventDefault();
+          if (video.paused) video.play().catch(() => {});
+          else video.pause();
+          return;
+        }
+        if (e.key === 'ArrowLeft' || e.key.toLowerCase() === 'j') {
+          e.preventDefault();
+          video.currentTime = Math.max(0, video.currentTime - 10);
+          return;
+        }
+        if (e.key === 'ArrowRight' || e.key.toLowerCase() === 'l') {
+          e.preventDefault();
+          video.currentTime = Math.min(video.duration || video.currentTime + 10, video.currentTime + 10);
+          return;
+        }
+        if (e.key.toLowerCase() === 'm') {
+          e.preventDefault();
+          video.muted = !video.muted;
+          return;
+        }
+        if (e.key.toLowerCase() === 'b') {
+          e.preventDefault();
+          addBookmarkAtCurrentTime('').then((ok) => {
+            if (ok) {
+              setPlaylistSidebarTab('bookmarks');
+              showToast('Saved timestamp bookmark', 'success', 2200);
+            }
+          });
+          return;
+        }
+      }
     }
 
     if (e.key === 'Escape') {
-      // Confirm dialog handles its own Escape in capture phase
       if (state.activeModal) {
         e.preventDefault();
         closeActiveModal();
       } else if (state.openMenuFileId) {
         e.preventDefault();
         setOpenCardMenuDom(null);
+      } else if (!document.getElementById('topbarCreateMenu')?.classList.contains('hidden')) {
+        e.preventDefault();
+        toggleCreateMenu(false);
+      } else if (!document.getElementById('timerPopover')?.classList.contains('hidden')) {
+        e.preventDefault();
+        toggleTimerPopover(false);
       } else if (!document.getElementById('fabMenu')?.classList.contains('hidden')) {
         e.preventDefault();
         toggleFabMenu(false);
@@ -401,11 +626,15 @@ function bindGlobalKeyboardShortcuts() {
 }
 
 async function initApp() {
+  applyTheme(state.theme);
   hydrateStaticIcons(document);
   purgeLegacyAiStorage();
   safeLocalSet('sn_sync_key', state.syncKey);
 
-  // Clean up any stale pre-v27 caches safely
+  // Hydrate remembered passphrase securely from non-extractable IndexedDB vault
+  await hydrateVaultPassphrase(state.syncKey);
+
+  // Clean up any stale older Service Worker caches safely
   if ('caches' in window) {
     caches
       .keys()
@@ -416,7 +645,12 @@ async function initApp() {
   registerSyncHooks({
     onRenderAll: renderAll,
     onRenderPlaylist: () => renderPlaylistViewer(),
-    onSyncStatusChange: () => renderSyncStatusFooter(),
+    onSyncStatusChange: () => {
+      renderSyncStatusFooter();
+      if (state.activeModal === 'cloud' && state.activeSettingsTab === 'sync') {
+        renderSyncHealthDiagnostics();
+      }
+    },
     onLockedWorkspace: (wrongAttempt) => {
       renderSyncStatusFooter();
       renderGrid();
@@ -428,6 +662,34 @@ async function initApp() {
     },
   });
 
+  registerPaletteActions({
+    onOpenItem: (item) => {
+      if (item.type === ITEM_TYPES.FOLDER) navigateToFolder(item.id);
+      else if (item.type === ITEM_TYPES.PLAYLIST) openPlaylistViewer(item.id);
+      else if (item.type === ITEM_TYPES.LINK && isSafeHttpUrl(item.url)) {
+        window.open(item.url, '_blank', 'noopener,noreferrer');
+      } else if (item.type === ITEM_TYPES.FILE) {
+        openViewer(item.id);
+      }
+    },
+    onOpenEpisode: (playlistId, episodeId) => {
+      openPlaylistViewer(playlistId, false, episodeId);
+    },
+    onRunCommand: (cmdId) => {
+      if (cmdId === 'cmd:new-md') openFileModal(null, 'markdown');
+      else if (cmdId === 'cmd:new-html') openFileModal(null, 'html');
+      else if (cmdId === 'cmd:new-folder') openFolderModal(null);
+      else if (cmdId === 'cmd:new-playlist') openPlaylistModal(null);
+      else if (cmdId === 'cmd:new-link') openLinkModal(null);
+      else if (cmdId === 'cmd:sync') pullFromCloud(false);
+      else if (cmdId === 'cmd:theme') {
+        applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+        renderWorkspaceToolbar();
+      } else if (cmdId === 'cmd:settings') openCloudModal('sync');
+      else if (cmdId === 'cmd:lock') lockVaultNow();
+    },
+  });
+
   // Load persisted local workspace snapshot (Rule 5: fresh device starts cleanly empty)
   const localData = await readLocalState(state.syncKey);
   if (localData && Array.isArray(localData.items) && localData.items.length > 0) {
@@ -435,13 +697,18 @@ async function initApp() {
     state.dismissedCatalogIds = Array.isArray(localData.dismissedCatalogIds)
       ? localData.dismissedCatalogIds
       : [];
+    state.purgedIds = sanitizePurgedIds(localData.purgedIds);
+    state.dirtyIds = new Set(Array.isArray(localData.dirtyIds) ? localData.dirtyIds : []);
     state.updatedAt = Number(localData.updatedAt) || Date.now();
     state.lastCloudKey = localData.lastCloudKey || null;
     state.lastRev = localData.lastRev || null;
     state.hasPendingPush = Boolean(localData.hasPendingPush);
+    state.lastSyncedAt = localData.lastSyncedAt || null;
   } else {
     state.items = [];
     state.dismissedCatalogIds = [];
+    state.purgedIds = {};
+    state.dirtyIds = new Set();
     state.updatedAt = 0;
     state.lastCloudKey = null;
     state.lastRev = null;
@@ -452,11 +719,11 @@ async function initApp() {
     .filter((i) => i.type === ITEM_TYPES.FOLDER && i.parentId === null && !i.deletedAt)
     .forEach((f) => state.expandedFolders.add(f.id));
 
-  // Restore last navigation position within current browser session (Rule 13)
+  // Restore last navigation position within current browser session (Rule 14)
   const savedNav = loadNavPosition();
   if (savedNav && savedNav.folderId) {
-    if (savedNav.folderId === TRASH_VIEW_ID) {
-      state.currentFolderId = TRASH_VIEW_ID;
+    if (SPECIAL_VIEW_IDS.has(savedNav.folderId)) {
+      state.currentFolderId = savedNav.folderId;
     } else if (state.items.some((i) => i.id === savedNav.folderId && i.type === ITEM_TYPES.FOLDER && !i.deletedAt)) {
       state.currentFolderId = savedNav.folderId;
       expandAncestors(savedNav.folderId);
@@ -465,11 +732,10 @@ async function initApp() {
 
   replaceHistoryState();
 
-  // Browser Back / Forward coordinator
   window.addEventListener('popstate', (e) => {
     const target = e.state || { folderId: null, fileId: null, playlistId: null, modal: null };
 
-    if (state.activeModal && target.modal !== state.activeModal) {
+    if (state.activeModal && target.modal !== state.activeModal && !state.manualVaultLocked) {
       closeAllModalsDom();
     }
 
@@ -488,7 +754,7 @@ async function initApp() {
     const nextFolderId = target.folderId || null;
     if (state.currentFolderId !== nextFolderId) {
       state.currentFolderId = nextFolderId;
-      if (nextFolderId && nextFolderId !== TRASH_VIEW_ID) expandAncestors(nextFolderId);
+      if (nextFolderId && !SPECIAL_VIEW_IDS.has(nextFolderId)) expandAncestors(nextFolderId);
     }
 
     state.openMenuFileId = null;
@@ -504,32 +770,48 @@ async function initApp() {
     openPlaylistViewer(savedNav.playlistId, false, savedNav.episodeId || null);
   }
 
-  // Bind all interactive controls BEFORE awaiting network sync so UI is instant even offline!
+  // Bind UI controls BEFORE network sync so interface is instantaneous even offline
   bindEventListeners();
   bindModalBackdrops();
   bindGlobalKeyboardShortcuts();
+  setupIdleAutoLock();
 
   await pullFromCloud();
   subscribeRealtimeCloud();
   startAutoSyncListeners();
 
-  // Reclaim any orphaned IndexedDB video blobs in background after initial sync
   if (state.items.length > 0 && !state.e2eeLocked) {
     setTimeout(() => cleanupOrphanedVideoBlobs(state.items).catch(() => {}), 4000);
   }
 }
 
 function bindEventListeners() {
-  // Sidebar root & trash
+  // Sidebar primary views
+  document.getElementById('openPaletteBtn')?.addEventListener('click', () => {
+    toggleMobileSidebar(false);
+    openPaletteModal();
+  });
   document.getElementById('navAllRoot')?.addEventListener('click', () => {
     navigateToFolder(null);
     toggleMobileSidebar(false);
   });
-
+  document.getElementById('navStarred')?.addEventListener('click', () => {
+    navigateToFolder(STARRED_VIEW_ID);
+    toggleMobileSidebar(false);
+  });
+  document.getElementById('navRecent')?.addEventListener('click', () => {
+    navigateToFolder(RECENT_VIEW_ID);
+    toggleMobileSidebar(false);
+  });
   document.getElementById('navTrash')?.addEventListener('click', () => {
     navigateToFolder(TRASH_VIEW_ID);
     toggleMobileSidebar(false);
   });
+  document.getElementById('sidebarNewFolderBtn')?.addEventListener('click', () => {
+    toggleMobileSidebar(false);
+    openFolderModal(null);
+  });
+  document.getElementById('quickLockVaultBtn')?.addEventListener('click', () => lockVaultNow());
 
   // Sidebar recursive tree clicks
   document.getElementById('folderTree')?.addEventListener('click', (e) => {
@@ -575,6 +857,59 @@ function bindEventListeners() {
     }
   });
 
+  // Topbar "+ New" Executive Menu
+  document.getElementById('topbarCreateBtn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleCreateMenu();
+  });
+  document.getElementById('topbarCreateMenu')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-create-action]');
+    if (!btn) return;
+    const action = btn.getAttribute('data-create-action');
+    toggleCreateMenu(false);
+    if (action === 'markdown') openFileModal(null, 'markdown');
+    else if (action === 'html') openFileModal(null, 'html');
+    else if (action === 'playlist') openPlaylistModal(null);
+    else if (action === 'link') openLinkModal(null);
+    else if (action === 'folder') openFolderModal(null);
+    else if (action === 'import-files') {
+      const picker = document.getElementById('quickImportFilesInput');
+      if (picker) { picker.value = ''; picker.click(); }
+    }
+  });
+  document.getElementById('quickImportFilesInput')?.addEventListener('change', async (e) => {
+    if (e.target.files?.length) await importDroppedNoteFiles(e.target.files);
+  });
+
+  // Theme Toggle
+  document.getElementById('themeToggleBtn')?.addEventListener('click', () => {
+    applyTheme(state.theme === 'dark' ? 'light' : 'dark');
+    renderWorkspaceToolbar();
+  });
+
+  // Focus Timer Controls
+  document.getElementById('focusTimerBtn')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    toggleTimerPopover();
+  });
+  document.getElementById('closeTimerPopoverBtn')?.addEventListener('click', () => toggleTimerPopover(false));
+  document.getElementById('timerPopover')?.addEventListener('click', (e) => {
+    const presetBtn = e.target.closest('[data-timer-preset]');
+    if (presetBtn) setTimerPreset(Number(presetBtn.getAttribute('data-timer-preset')));
+  });
+  document.getElementById('timerStartPauseBtn')?.addEventListener('click', () => toggleTimerStartPause());
+  document.getElementById('timerResetBtn')?.addEventListener('click', () => resetFocusTimer());
+
+  // Command Palette Events
+  document.getElementById('paletteInput')?.addEventListener('input', (e) => {
+    renderPaletteResults(e.target.value);
+  });
+  document.getElementById('paletteResults')?.addEventListener('click', (e) => {
+    const row = e.target.closest('[data-palette-idx]');
+    if (!row) return;
+    executePaletteEntry(Number(row.getAttribute('data-palette-idx')));
+  });
+
   // Breadcrumbs & Empty Trash
   document.getElementById('breadcrumbBar')?.addEventListener('click', async (e) => {
     const emptyTrashBtn = e.target.closest('[data-empty-trash]');
@@ -590,6 +925,7 @@ function bindEventListeners() {
       if (!ok) return;
 
       recordCatalogDismissals(trashed);
+      recordPurgedItems(trashed.map((i) => i.id));
       const blobIds = extractVideoBlobIds(trashed);
       state.items = state.items.filter((i) => !i.deletedAt);
       if (blobIds.length > 0) await deleteVideoBlobs(blobIds);
@@ -604,7 +940,20 @@ function bindEventListeners() {
     navigateToFolder(btn.getAttribute('data-bc-id') || null);
   });
 
-  // View Mode (Grid / List) & Type Filter Chips
+  // Overview Continue Studying cards
+  document.getElementById('workspaceOverview')?.addEventListener('click', (e) => {
+    const pl = e.target.closest('[data-open-playlist]');
+    if (pl) { openPlaylistViewer(pl.getAttribute('data-open-playlist')); return; }
+    const fl = e.target.closest('[data-open-file]');
+    if (fl) { openViewer(fl.getAttribute('data-open-file')); return; }
+    const lk = e.target.closest('[data-open-link]');
+    if (lk) {
+      const url = lk.getAttribute('data-open-link');
+      if (url && isSafeHttpUrl(url)) window.open(url, '_blank', 'noopener,noreferrer');
+    }
+  });
+
+  // View Mode (Grid / List), Sort Mode, Type Filter & Tag Filter
   document.getElementById('viewGridBtn')?.addEventListener('click', () => {
     if (state.viewMode === 'grid') return;
     state.viewMode = 'grid';
@@ -612,7 +961,6 @@ function bindEventListeners() {
     renderWorkspaceToolbar();
     renderGrid();
   });
-
   document.getElementById('viewListBtn')?.addEventListener('click', () => {
     if (state.viewMode === 'list') return;
     state.viewMode = 'list';
@@ -620,13 +968,28 @@ function bindEventListeners() {
     renderWorkspaceToolbar();
     renderGrid();
   });
-
+  document.getElementById('sortModeSelect')?.addEventListener('change', (e) => {
+    const val = e.target.value;
+    if (Object.values(SORT_MODES).includes(val)) {
+      state.sortMode = val;
+      safeLocalSet('sn_sort_mode', val);
+      renderGrid();
+    }
+  });
   document.getElementById('filterChipBar')?.addEventListener('click', (e) => {
     const chip = e.target.closest('[data-type-filter]');
     if (!chip) return;
     const nextFilter = chip.getAttribute('data-type-filter') || 'all';
     if (state.typeFilter === nextFilter) return;
     state.typeFilter = nextFilter;
+    renderWorkspaceToolbar();
+    renderGrid();
+  });
+  document.getElementById('tagFilterStrip')?.addEventListener('click', (e) => {
+    const chip = e.target.closest('[data-tag-filter]');
+    if (!chip) return;
+    const nextTag = chip.getAttribute('data-tag-filter') || '';
+    state.tagFilter = state.tagFilter === nextTag ? '' : nextTag;
     renderWorkspaceToolbar();
     renderGrid();
   });
@@ -639,22 +1002,16 @@ function bindEventListeners() {
     state.searchQuery = val;
     document.getElementById('clearSearchBtn')?.classList.toggle('hidden', !val);
     clearTimeout(searchDebounceTimer);
-    searchDebounceTimer = setTimeout(() => {
-      renderGrid();
-    }, 120);
+    searchDebounceTimer = setTimeout(() => renderGrid(), 120);
   });
-
   document.getElementById('clearSearchBtn')?.addEventListener('click', () => {
     state.searchQuery = '';
-    if (searchInput) {
-      searchInput.value = '';
-      searchInput.focus();
-    }
+    if (searchInput) { searchInput.value = ''; searchInput.focus(); }
     renderWorkspaceToolbar();
     renderGrid();
   });
 
-  // Multi-Select Mode (targeted DOM update avoids reloading preview iframes!)
+  // Multi-Select Mode (in-place DOM update — zero flicker!)
   const toggleItemSelection = (id) => {
     if (!id) return;
     if (state.selectedIds.has(id)) state.selectedIds.delete(id);
@@ -669,18 +1026,17 @@ function bindEventListeners() {
     if (!state.selectMode) state.selectedIds.clear();
     renderAll();
   });
-
   document.getElementById('cancelSelectBtn')?.addEventListener('click', () => {
     state.selectMode = false;
     state.selectedIds.clear();
     renderAll();
   });
-
   document.getElementById('selectAllBtn')?.addEventListener('click', () => {
     const visible = filterVisibleItems(state.items, {
       currentFolderId: state.currentFolderId,
       searchQuery: state.searchQuery,
       typeFilter: state.typeFilter,
+      tagFilter: state.tagFilter,
     });
     const allSelected = visible.length > 0 && visible.every((i) => state.selectedIds.has(i.id));
     visible.forEach((i) => {
@@ -690,17 +1046,15 @@ function bindEventListeners() {
     renderBulkBar();
     visible.forEach((i) => updateCardSelectionDom(i.id));
   });
-
   document.getElementById('bulkMoveBtn')?.addEventListener('click', () => {
     if (state.selectedIds.size > 0) openMoveModal([...state.selectedIds]);
   });
-
   document.getElementById('bulkDeleteBtn')?.addEventListener('click', async () => {
     const count = state.selectedIds.size;
     if (count === 0) return;
     const ok = await confirmDialog({
       title: `Move ${count} ${count === 1 ? 'Item' : 'Items'} to Trash?`,
-      message: 'Items stay in Trash for 7 days before being permanently removed.',
+      message: 'Items stay recoverable in Trash for 7 days before permanent removal.',
       confirmLabel: 'Move to Trash',
       danger: true,
     });
@@ -723,6 +1077,22 @@ function bindEventListeners() {
     if (selectToggleBtn) {
       e.stopPropagation();
       toggleItemSelection(selectToggleBtn.getAttribute('data-toggle-select'));
+      return;
+    }
+
+    const pinBtn = e.target.closest('[data-pin-item]');
+    if (pinBtn) {
+      e.stopPropagation();
+      setOpenCardMenuDom(null);
+      await toggleItemPin(pinBtn.getAttribute('data-pin-item'));
+      return;
+    }
+
+    const dupBtn = e.target.closest('[data-duplicate-item]');
+    if (dupBtn) {
+      e.stopPropagation();
+      setOpenCardMenuDom(null);
+      await handleDuplicateItem(dupBtn.getAttribute('data-duplicate-item'));
       return;
     }
 
@@ -786,6 +1156,10 @@ function bindEventListeners() {
       const id = earlierBtn.getAttribute('data-order-earlier');
       setOpenCardMenuDom(null);
       if (stepSiblingOrderInList(state.items, id, -1)) {
+        const item = state.items.find((i) => i.id === id);
+        if (item) {
+          markItemsDirty(state.items.filter((x) => !x.deletedAt && x.parentId === item.parentId).map((x) => x.id));
+        }
         renderAll();
         await pushToCloud();
       }
@@ -798,6 +1172,10 @@ function bindEventListeners() {
       const id = laterBtn.getAttribute('data-order-later');
       setOpenCardMenuDom(null);
       if (stepSiblingOrderInList(state.items, id, 1)) {
+        const item = state.items.find((i) => i.id === id);
+        if (item) {
+          markItemsDirty(state.items.filter((x) => !x.deletedAt && x.parentId === item.parentId).map((x) => x.id));
+        }
         renderAll();
         await pushToCloud();
       }
@@ -819,10 +1197,10 @@ function bindEventListeners() {
       const targetId = deleteBtn.getAttribute('data-delete-item');
       const targetItem = state.items.find((i) => i.id === targetId);
       if (!targetItem) return;
-      const meta = getItemTypeMeta(targetItem.type);
+      const meta = getItemTypeMeta(targetItem.type, targetItem);
       const ok = await confirmDialog({
         title: `Move ${meta.shortLabel} to Trash?`,
-        message: `"${targetItem.name}" will be moved to Trash and kept for 7 days.`,
+        message: `"${targetItem.name}" will be moved to Trash and kept recoverable for 7 days.`,
         confirmLabel: 'Move to Trash',
         danger: true,
       });
@@ -830,7 +1208,6 @@ function bindEventListeners() {
       return;
     }
 
-    // Ignore clicks on open menu container background
     if (e.target.closest('[data-menu-container]')) return;
 
     if (state.selectMode) {
@@ -874,7 +1251,14 @@ function bindEventListeners() {
 
   gridEl?.addEventListener('dragstart', (e) => {
     const card = e.target.closest('[data-drag-id]');
-    if (!card || state.searchQuery.trim() || state.typeFilter !== 'all' || state.currentFolderId === TRASH_VIEW_ID) {
+    if (
+      !card ||
+      state.sortMode !== SORT_MODES.MANUAL ||
+      state.searchQuery.trim() ||
+      state.typeFilter !== 'all' ||
+      state.tagFilter ||
+      SPECIAL_VIEW_IDS.has(state.currentFolderId)
+    ) {
       return;
     }
     draggedItemId = card.getAttribute('data-drag-id');
@@ -918,6 +1302,10 @@ function bindEventListeners() {
     const srcId = draggedItemId;
     draggedItemId = null;
     if (srcId && targetId && srcId !== targetId && reorderSiblingItemsInList(state.items, srcId, targetId)) {
+      const movedItem = state.items.find((i) => i.id === srcId);
+      if (movedItem) {
+        markItemsDirty(state.items.filter((x) => !x.deletedAt && x.parentId === movedItem.parentId).map((x) => x.id));
+      }
       renderAll();
       await pushToCloud();
     }
@@ -931,7 +1319,7 @@ function bindEventListeners() {
     });
   });
 
-  // External Desktop Drag-and-Drop for .html Files
+  // External Desktop Drag-and-Drop for .html / .md / .txt files
   const workspaceMain = document.getElementById('workspaceMain');
   const dropOverlay = document.getElementById('htmlDropOverlay');
   let extDragDepth = 0;
@@ -962,11 +1350,11 @@ function bindEventListeners() {
     dropOverlay?.classList.add('hidden');
     if (e.dataTransfer?.files?.length) {
       e.preventDefault();
-      await importDroppedHtmlFiles(e.dataTransfer.files);
+      await importDroppedNoteFiles(e.dataTransfer.files);
     }
   });
 
-  // Manual Sync + Mobile Sidebar + FAB
+  // Manual Sync + Mobile Sidebar + Mobile FAB
   document.getElementById('manualSyncBtn')?.addEventListener('click', async () => {
     const btn = document.getElementById('manualSyncBtn');
     btn?.classList.add('is-spinning');
@@ -982,25 +1370,19 @@ function bindEventListeners() {
     e.stopPropagation();
     toggleFabMenu();
   });
-  document.getElementById('fabNewFolderBtn')?.addEventListener('click', () => {
-    toggleFabMenu(false);
-    openFolderModal(null);
-  });
-  document.getElementById('fabNewFileBtn')?.addEventListener('click', () => {
-    toggleFabMenu(false);
-    openFileModal(null);
-  });
-  document.getElementById('fabNewLinkBtn')?.addEventListener('click', () => {
-    toggleFabMenu(false);
-    openLinkModal(null);
-  });
-  document.getElementById('fabNewPlaylistBtn')?.addEventListener('click', () => {
-    toggleFabMenu(false);
-    openPlaylistModal(null);
-  });
+  document.getElementById('fabNewFolderBtn')?.addEventListener('click', () => { toggleFabMenu(false); openFolderModal(null); });
+  document.getElementById('fabNewFileBtn')?.addEventListener('click', () => { toggleFabMenu(false); openFileModal(null, 'markdown'); });
+  document.getElementById('fabNewLinkBtn')?.addEventListener('click', () => { toggleFabMenu(false); openLinkModal(null); });
+  document.getElementById('fabNewPlaylistBtn')?.addEventListener('click', () => { toggleFabMenu(false); openPlaylistModal(null); });
 
   // Click-outside dismissal (targeted DOM update — zero flicker!)
   document.addEventListener('click', (e) => {
+    if (!e.target.closest('#topbarCreateMenu') && !e.target.closest('#topbarCreateBtn')) {
+      toggleCreateMenu(false);
+    }
+    if (!e.target.closest('#timerPopover') && !e.target.closest('#focusTimerBtn')) {
+      toggleTimerPopover(false);
+    }
     if (!e.target.closest('#fabMenu') && !e.target.closest('#fabMainBtn')) {
       toggleFabMenu(false);
     }
@@ -1028,6 +1410,7 @@ function bindEventListeners() {
   document.getElementById('folderForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = document.getElementById('folderNameInput')?.value.trim();
+    const tags = parseTagInput(document.getElementById('folderTagsInput')?.value);
     if (!name) return;
 
     if (state.editingFolderId) {
@@ -1036,7 +1419,10 @@ function bindEventListeners() {
         folder.name = name;
         folder.color = state.selectedColor;
         folder.icon = state.selectedIcon;
+        if (tags.length > 0) folder.tags = tags;
+        else delete folder.tags;
         folder.updatedAt = Date.now();
+        markItemsDirty(folder.id);
       }
       showToast('Folder updated', 'success');
     } else {
@@ -1045,8 +1431,10 @@ function bindEventListeners() {
         name,
         color: state.selectedColor,
         icon: state.selectedIcon,
+        tags,
       });
       state.items.push(newFolder);
+      markItemsDirty(newFolder.id);
       if (newFolder.parentId) state.expandedFolders.add(newFolder.parentId);
       showToast(`Created folder "${name}"`, 'success');
     }
@@ -1056,69 +1444,107 @@ function bindEventListeners() {
     await pushToCloud();
   });
 
-  // HTML File Modal events (with .html import + live preview tab)
-  document.getElementById('htmlCodeInput')?.addEventListener('input', (e) => {
-    const badge = document.getElementById('detectedTitleBadge');
-    if (badge) badge.textContent = extractHtmlTitle(e.target.value);
+  // Dual-Mode Note Studio events
+  let previewDebounce = null;
+  document.getElementById('htmlCodeInput')?.addEventListener('input', () => {
+    clearTimeout(previewDebounce);
+    previewDebounce = setTimeout(() => updateNoteStudioPreview(), 140);
   });
-  document.getElementById('fileTabCodeBtn')?.addEventListener('click', () => setFileModalTab('code'));
+  document.getElementById('fileTitleOverrideInput')?.addEventListener('input', () => {
+    clearTimeout(previewDebounce);
+    previewDebounce = setTimeout(() => updateNoteStudioPreview(), 160);
+  });
+  document.getElementById('fileModeMarkdownBtn')?.addEventListener('click', () => setFileEditorMode('markdown'));
+  document.getElementById('fileModeHtmlBtn')?.addEventListener('click', () => setFileEditorMode('html'));
+  document.getElementById('fileTabCodeBtn')?.addEventListener('click', () => setFileModalTab('write'));
+  document.getElementById('fileTabSplitBtn')?.addEventListener('click', () => setFileModalTab('split'));
   document.getElementById('fileTabPreviewBtn')?.addEventListener('click', () => setFileModalTab('preview'));
+
+  document.getElementById('mdFormatBar')?.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-md-insert]');
+    if (btn) insertMarkdownSnippet(btn.getAttribute('data-md-insert'));
+  });
+
+  document.getElementById('noteTemplateSelect')?.addEventListener('change', (e) => {
+    const val = e.target.value;
+    if (val) {
+      applyNoteTemplate(val);
+      e.target.value = '';
+    }
+  });
+
   document.getElementById('importHtmlFileBtn')?.addEventListener('click', () => {
     const picker = document.getElementById('importHtmlFileInput');
-    if (picker) {
-      picker.value = '';
-      picker.click();
-    }
+    if (picker) { picker.value = ''; picker.click(); }
   });
   document.getElementById('importHtmlFileInput')?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     const text = await file.text();
+    const isHtml = /\.html?$/i.test(file.name) || file.type === 'text/html';
     const codeInput = document.getElementById('htmlCodeInput');
     const overrideInput = document.getElementById('fileTitleOverrideInput');
-    const badge = document.getElementById('detectedTitleBadge');
+    setFileEditorMode(isHtml ? 'html' : 'markdown');
     if (codeInput) codeInput.value = text;
-    const detected = extractHtmlTitle(text);
-    if (badge) badge.textContent = detected;
-    if (overrideInput && !overrideInput.value.trim() && detected === 'Untitled HTML Note') {
-      overrideInput.value = file.name.replace(/\.html?$/i, '');
+    const detected = isHtml ? extractHtmlTitle(text) : extractMarkdownTitle(text);
+    if (overrideInput && !overrideInput.value.trim() && (detected === 'Untitled HTML Note' || detected === 'Untitled Note')) {
+      overrideInput.value = file.name.replace(/\.(html?|md|markdown|txt)$/i, '');
     }
+    updateNoteStudioPreview();
     showToast(`Loaded "${file.name}"`, 'info');
   });
+
   document.getElementById('closeFileModalBtn')?.addEventListener('click', () => closeFileModal());
   document.getElementById('cancelFileBtn')?.addEventListener('click', () => closeFileModal());
   document.getElementById('fileForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const htmlContent = document.getElementById('htmlCodeInput')?.value || '';
-    if (!htmlContent.trim()) {
-      showToast('Please paste or import HTML code first', 'warning');
+    const rawCode = document.getElementById('htmlCodeInput')?.value || '';
+    if (!rawCode.trim()) {
+      showToast('Please write or import content before saving', 'warning');
       return;
     }
 
     const overrideName = document.getElementById('fileTitleOverrideInput')?.value.trim();
-    const finalName = overrideName || extractHtmlTitle(htmlContent);
+    const tags = parseTagInput(document.getElementById('fileTagsInput')?.value);
+    const isMd = state.fileEditorMode === 'markdown';
+    const finalName = overrideName || (isMd ? extractMarkdownTitle(rawCode) : extractHtmlTitle(rawCode));
+    const compiledHtml = isMd ? compileMarkdownToDocument(rawCode, finalName) : rawCode;
 
     if (state.editingFileId) {
       const file = state.items.find((i) => i.id === state.editingFileId);
       if (file) {
         file.name = finalName;
-        file.htmlContent = htmlContent;
+        file.htmlContent = compiledHtml;
+        if (isMd) {
+          file.noteFormat = 'markdown';
+          file.markdownContent = rawCode;
+        } else {
+          delete file.noteFormat;
+          delete file.markdownContent;
+        }
+        if (tags.length > 0) file.tags = tags;
+        else delete file.tags;
         file.updatedAt = Date.now();
+        markItemsDirty(file.id);
       }
       if (state.viewingFileId === state.editingFileId) {
         const iframe = document.getElementById('viewerIframe');
         const titleEl = document.getElementById('viewerFileTitle');
-        if (iframe) iframe.srcdoc = htmlContent;
+        if (iframe) iframe.srcdoc = compiledHtml;
         if (titleEl) titleEl.textContent = finalName;
       }
-      showToast('HTML note saved', 'success');
+      showToast('Document saved', 'success');
     } else {
       const newFile = createFileItem(state.items, {
         parentId: state.currentFolderId,
         name: finalName,
-        htmlContent,
+        htmlContent: compiledHtml,
+        markdownContent: isMd ? rawCode : undefined,
+        noteFormat: isMd ? 'markdown' : undefined,
+        tags,
       });
       state.items.push(newFile);
+      markItemsDirty(newFile.id);
       if (newFile.parentId) state.expandedFolders.add(newFile.parentId);
       showToast(`Saved "${finalName}"`, 'success');
     }
@@ -1128,7 +1554,7 @@ function bindEventListeners() {
     await pushToCloud();
   });
 
-  // Dedicated Link Modal (replaces window.prompt)
+  // Reference Link Modal
   document.getElementById('closeLinkModalBtn')?.addEventListener('click', () => closeLinkModal());
   document.getElementById('cancelLinkBtn')?.addEventListener('click', () => closeLinkModal());
   document.getElementById('linkForm')?.addEventListener('submit', async (e) => {
@@ -1141,6 +1567,7 @@ function bindEventListeners() {
     }
 
     let finalTitle = (document.getElementById('linkTitleInput')?.value || '').trim();
+    const tags = parseTagInput(document.getElementById('linkTagsInput')?.value);
     if (!finalTitle) {
       try {
         const u = new URL(safeUrl);
@@ -1157,7 +1584,10 @@ function bindEventListeners() {
       if (existing) {
         existing.name = finalTitle;
         existing.url = safeUrl;
+        if (tags.length > 0) existing.tags = tags;
+        else delete existing.tags;
         existing.updatedAt = Date.now();
+        markItemsDirty(existing.id);
       }
       showToast('Link updated', 'success');
     } else {
@@ -1165,10 +1595,12 @@ function bindEventListeners() {
         parentId: state.currentFolderId,
         name: finalTitle,
         url: safeUrl,
+        tags,
       });
       state.items.push(newLink);
+      markItemsDirty(newLink.id);
       if (newLink.parentId) state.expandedFolders.add(newLink.parentId);
-      showToast(`Added link "${finalTitle}"`, 'success');
+      showToast(`Saved link "${finalTitle}"`, 'success');
     }
 
     closeLinkModal(true);
@@ -1176,22 +1608,24 @@ function bindEventListeners() {
     await pushToCloud();
   });
 
-  // Fullscreen HTML Lesson Viewer toolbar
+  // Fullscreen Viewer Dock
   document.getElementById('viewerBackBtn')?.addEventListener('click', () => closeViewer());
   document.getElementById('viewerEditBtn')?.addEventListener('click', () => {
     if (state.viewingFileId) openFileModal(state.viewingFileId);
   });
+  document.getElementById('viewerPrintBtn')?.addEventListener('click', () => printActiveNote());
   document.getElementById('viewerDownloadBtn')?.addEventListener('click', () => {
     downloadActiveHtmlNote();
-    showToast('Downloaded HTML note', 'success');
+    showToast('Downloaded HTML document', 'success');
   });
 
-  // Playlist Modal (fixed close/cancel bug + createdAt + clean history!)
+  // Playlist Modal
   document.getElementById('closePlaylistModalBtn')?.addEventListener('click', () => closePlaylistModal());
   document.getElementById('cancelPlaylistBtn')?.addEventListener('click', () => closePlaylistModal());
   document.getElementById('playlistForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = document.getElementById('playlistNameInput')?.value.trim();
+    const tags = parseTagInput(document.getElementById('playlistTagsInput')?.value);
     if (!name) return;
 
     let createdId = null;
@@ -1199,16 +1633,21 @@ function bindEventListeners() {
       const existing = state.items.find((i) => i.id === state.editingPlaylistId && i.type === ITEM_TYPES.PLAYLIST);
       if (existing) {
         existing.name = name;
+        if (tags.length > 0) existing.tags = tags;
+        else delete existing.tags;
         existing.updatedAt = Date.now();
+        markItemsDirty(existing.id);
       }
-      showToast('Series renamed', 'success');
+      showToast('Series updated', 'success');
     } else {
       const newPl = createPlaylistItem(state.items, {
         parentId: state.currentFolderId,
         name,
+        tags,
       });
       createdId = newPl.id;
       state.items.push(newPl);
+      markItemsDirty(newPl.id);
       if (newPl.parentId) state.expandedFolders.add(newPl.parentId);
       showToast(`Created series "${name}"`, 'success');
     }
@@ -1217,14 +1656,11 @@ function bindEventListeners() {
     renderAll();
     await pushToCloud();
 
-    if (createdId) {
-      openPlaylistViewer(createdId);
-    } else if (state.viewingPlaylistId) {
-      renderPlaylistViewer();
-    }
+    if (createdId) openPlaylistViewer(createdId);
+    else if (state.viewingPlaylistId) renderPlaylistViewer();
   });
 
-  // Episode Modal (Add Video URL or Edit Episode)
+  // Episode Modal
   document.getElementById('closeEpisodeModalBtn')?.addEventListener('click', () => closeEpisodeModal());
   document.getElementById('cancelEpisodeBtn')?.addEventListener('click', () => closeEpisodeModal());
   document.getElementById('episodeForm')?.addEventListener('submit', async (e) => {
@@ -1266,17 +1702,53 @@ function bindEventListeners() {
     }
 
     playlist.updatedAt = now;
+    markItemsDirty(playlist.id);
     closeEpisodeModal(true);
     renderPlaylistViewer();
     renderAll();
     await pushToCloud();
   });
 
-  // Playlist Viewer Controls
+  // Video Learning Studio Controls
   document.getElementById('playlistBackBtn')?.addEventListener('click', () => closePlaylistViewer());
   document.getElementById('playlistAddUrlBtn')?.addEventListener('click', () => openEpisodeModal(null));
-  document.getElementById('playlistSpeedSelect')?.addEventListener('change', (e) => {
-    applyPlaybackSpeed(e.target.value);
+  document.getElementById('playlistSpeedSelect')?.addEventListener('change', (e) => applyPlaybackSpeed(e.target.value));
+  document.getElementById('playlistPipBtn')?.addEventListener('click', () => togglePictureInPicture());
+  document.getElementById('playlistMarkDoneBtn')?.addEventListener('click', async () => {
+    const done = await toggleActiveEpisodeWatched();
+    renderAll();
+    showToast(done ? 'Marked episode as watched' : 'Marked episode as unwatched', 'info', 2000);
+  });
+  document.getElementById('playlistAddBookmarkBtn')?.addEventListener('click', () => {
+    setPlaylistSidebarTab('bookmarks');
+    document.getElementById('bookmarkNoteInput')?.focus();
+  });
+
+  document.getElementById('epTabListBtn')?.addEventListener('click', () => setPlaylistSidebarTab('episodes'));
+  document.getElementById('epTabBookmarksBtn')?.addEventListener('click', () => setPlaylistSidebarTab('bookmarks'));
+
+  document.getElementById('addBookmarkForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const input = document.getElementById('bookmarkNoteInput');
+    const note = input?.value.trim() || '';
+    const ok = await addBookmarkAtCurrentTime(note);
+    if (ok) {
+      if (input) input.value = '';
+      showToast('Saved timestamp bookmark', 'success', 2000);
+    }
+  });
+
+  document.getElementById('playlistBookmarksList')?.addEventListener('click', async (e) => {
+    const delBtn = e.target.closest('[data-delete-bookmark]');
+    if (delBtn) {
+      e.stopPropagation();
+      await deleteBookmarkById(delBtn.getAttribute('data-delete-bookmark'));
+      return;
+    }
+    const row = e.target.closest('[data-seek-bookmark]');
+    if (row) {
+      seekActiveVideoTo(Number(row.getAttribute('data-seek-bookmark')));
+    }
   });
 
   document.getElementById('episodeSearchInput')?.addEventListener('input', (e) => {
@@ -1288,14 +1760,10 @@ function bindEventListeners() {
     renderEpisodeSidebarList(sorted, activeEp);
   });
 
-  // Delegated buttons inside empty player area (no inline onclick!)
   document.getElementById('playlistPlayerContainer')?.addEventListener('click', (e) => {
     if (e.target.closest('[data-trigger-video-upload]')) {
       const input = document.getElementById('episodeFileInput');
-      if (input) {
-        input.value = '';
-        input.click();
-      }
+      if (input) { input.value = ''; input.click(); }
     } else if (e.target.closest('[data-trigger-add-ep-url]')) {
       openEpisodeModal(null);
     }
@@ -1304,10 +1772,7 @@ function bindEventListeners() {
   const playlistAddEpBtn = document.getElementById('playlistAddEpBtn');
   const episodeFileInput = document.getElementById('episodeFileInput');
   playlistAddEpBtn?.addEventListener('click', () => {
-    if (episodeFileInput) {
-      episodeFileInput.value = '';
-      episodeFileInput.click();
-    }
+    if (episodeFileInput) { episodeFileInput.value = ''; episodeFileInput.click(); }
   });
 
   episodeFileInput?.addEventListener('change', async (e) => {
@@ -1318,7 +1783,6 @@ function bindEventListeners() {
     if (!playlist) return;
     if (!Array.isArray(playlist.episodes)) playlist.episodes = [];
 
-    // Rule 8: Natural ascending filename sort
     files.sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
 
     const origHtml = playlistAddEpBtn.innerHTML;
@@ -1343,9 +1807,7 @@ function bindEventListeners() {
           if (!firstAddedId) firstAddedId = ep.id;
           addedCount++;
         }
-        if (errors.length > 0) {
-          showToast(`Some uploads failed: ${errors[0]}`, 'error', 5000);
-        }
+        if (errors.length > 0) showToast(`Some uploads failed: ${errors[0]}`, 'error', 5000);
       } else {
         for (let idx = 0; idx < files.length; idx++) {
           const file = files[idx];
@@ -1374,6 +1836,7 @@ function bindEventListeners() {
     if (addedCount > 0) {
       if (!state.activeEpisodeId && firstAddedId) state.activeEpisodeId = firstAddedId;
       playlist.updatedAt = Date.now();
+      markItemsDirty(playlist.id);
       await renderPlaylistViewer();
       renderAll();
       showToast(`Added ${addedCount} ${addedCount === 1 ? 'video' : 'videos'}`, 'success');
@@ -1430,6 +1893,7 @@ function bindEventListeners() {
       playlist.episodes = (playlist.episodes || []).filter((x) => x.id !== epId);
       if (state.activeEpisodeId === epId) state.activeEpisodeId = null;
       playlist.updatedAt = Date.now();
+      markItemsDirty(playlist.id);
       renderPlaylistViewer();
       renderAll();
       showToast('Episode deleted', 'info');
@@ -1447,16 +1911,23 @@ function bindEventListeners() {
     }
   });
 
-  // Cloud Sync, Security (E2EE) & Backup Modal
+  // 4-Tab Workspace Settings Center
   document.getElementById('cloudConfigBtn')?.addEventListener('click', () => {
-    if (state.e2eeLocked) {
-      openUnlockModal(false);
-    } else {
-      openCloudModal();
-    }
+    if (state.e2eeLocked || state.manualVaultLocked) openUnlockModal(false);
+    else openCloudModal('sync');
   });
   document.getElementById('closeCloudModalBtn')?.addEventListener('click', () => closeCloudModal());
   document.getElementById('cancelCloudBtn')?.addEventListener('click', () => closeCloudModal());
+
+  document.getElementById('settingsTabBar')?.addEventListener('click', (e) => {
+    const tabBtn = e.target.closest('[data-settings-tab]');
+    if (tabBtn) setSettingsTab(tabBtn.getAttribute('data-settings-tab'));
+  });
+
+  document.getElementById('syncProviderGrid')?.addEventListener('click', (e) => {
+    const card = e.target.closest('[data-pick-provider]');
+    if (card) setSyncProviderDraft(card.getAttribute('data-pick-provider'));
+  });
 
   document.getElementById('generateSyncKeyBtn')?.addEventListener('click', () => {
     const input = document.getElementById('syncKeyInput');
@@ -1464,97 +1935,180 @@ function bindEventListeners() {
       input.value = generatePrivateSyncKey();
       input.focus();
       input.select();
-      showToast('Generated private 128-bit sync key', 'info');
+      renderSecurityPosture();
+      showToast('Generated private 128-bit sync room key', 'info');
     }
   });
 
+  document.getElementById('syncKeyInput')?.addEventListener('input', () => renderSecurityPosture());
   document.getElementById('e2eePassphraseInput')?.addEventListener('input', (e) => {
     updatePassphraseMeter(e.target.value);
   });
 
+  document.getElementById('lockVaultNowBtn')?.addEventListener('click', () => lockVaultNow());
+
+  document.getElementById('forcePushSyncBtn')?.addEventListener('click', async () => {
+    const ok = await confirmDialog({
+      title: 'Push Local Snapshot to Cloud?',
+      message: `Upload your current local workspace (${state.items.length} items) to the active sync provider now?`,
+      confirmLabel: 'Push Now',
+    });
+    if (!ok) return;
+    await forcePushLocalSnapshot();
+    renderSyncHealthDiagnostics();
+    showToast('Local snapshot pushed to cloud', 'success');
+  });
+
+  document.getElementById('runBlobGcBtn')?.addEventListener('click', async () => {
+    const reclaimed = await cleanupOrphanedVideoBlobs(state.items);
+    showToast(
+      reclaimed > 0 ? `Reclaimed ${reclaimed} orphaned local video blob(s)` : 'Local video storage is clean',
+      'info'
+    );
+  });
+
   document.getElementById('copyShareUrlBtn')?.addEventListener('click', async () => {
     const key = document.getElementById('syncKeyInput')?.value.trim() || state.syncKey;
-    // Use fragment `#sync=` so key is NEVER sent to servers or Referer headers
     const shareUrl = `${location.origin}${location.pathname}#sync=${encodeURIComponent(key)}`;
     try {
       await navigator.clipboard.writeText(shareUrl);
       showToast('Copied private sync link (#sync=...)', 'success');
     } catch {
-      showToast('Could not access clipboard — copy key manually', 'warning');
+      showToast('Clipboard unavailable — copy room key manually', 'warning');
     }
   });
 
   document.getElementById('exportBackupBtn')?.addEventListener('click', () => {
-    const payload = buildBackupExport(state.items, state.dismissedCatalogIds);
-    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
+    const payload = buildBackupExport(state.items, state.dismissedCatalogIds, state.purgedIds);
     const dateStamp = new Date().toISOString().slice(0, 10);
-    a.href = url;
-    a.download = `study-notes-backup-${dateStamp}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    triggerDownloadJson(payload, `folio-backup-${dateStamp}.json`);
     showToast(`Exported backup (${state.items.length} items)`, 'success');
+  });
+
+  document.getElementById('exportEncryptedBackupBtn')?.addEventListener('click', () => {
+    openBackupCryptoModal({
+      title: 'Encrypt Workspace Backup',
+      subtitle: 'Choose a strong password to encrypt this backup with AES-256-GCM.',
+      submitLabel: 'Encrypt & Download',
+      onSubmit: async (password) => {
+        const plain = buildBackupExport(state.items, state.dismissedCatalogIds, state.purgedIds);
+        const envelope = await encryptPayload(plain, password, { roomId: 'folio-backup' });
+        const dateStamp = new Date().toISOString().slice(0, 10);
+        triggerDownloadJson(envelope, `folio-backup-${dateStamp}.enc.json`);
+        closeBackupCryptoModal(true);
+        showToast('Exported AES-256-GCM encrypted backup', 'success');
+      },
+    });
+  });
+
+  document.getElementById('closeBackupCryptoBtn')?.addEventListener('click', () => closeBackupCryptoModal());
+  document.getElementById('cancelBackupCryptoBtn')?.addEventListener('click', () => closeBackupCryptoModal());
+  document.getElementById('backupCryptoForm')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const pass = document.getElementById('backupCryptoInput')?.value || '';
+    const errEl = document.getElementById('backupCryptoError');
+    const cb = getBackupCryptoCallback();
+    if (!pass || !cb) return;
+    try {
+      await cb(pass);
+    } catch (err) {
+      if (errEl) {
+        errEl.textContent = err?.message || 'Incorrect password or invalid encrypted file.';
+        errEl.classList.remove('hidden');
+      }
+    }
   });
 
   document.getElementById('importBackupBtn')?.addEventListener('click', () => {
     const picker = document.getElementById('importBackupInput');
-    if (picker) {
-      picker.value = '';
-      picker.click();
-    }
+    if (picker) { picker.value = ''; picker.click(); }
   });
+
+  const applyImportedBackup = async (rawObject) => {
+    const { items, dismissedCatalogIds, purgedIds } = parseBackupImport(rawObject);
+    const ok = await confirmDialog({
+      title: `Restore ${items.length} Items from Backup?`,
+      message: 'This merges the backup into your current workspace without deleting existing items.',
+      confirmLabel: 'Import Backup',
+    });
+    if (!ok) return;
+
+    const byId = new Map(state.items.map((i) => [i.id, i]));
+    for (const item of items) byId.set(item.id, item);
+    state.items = sanitizeItemsList(Array.from(byId.values()));
+    state.dismissedCatalogIds = Array.from(new Set([...(state.dismissedCatalogIds || []), ...dismissedCatalogIds]));
+    state.purgedIds = sanitizePurgedIds({ ...state.purgedIds, ...purgedIds });
+    markItemsDirty(items.map((i) => i.id));
+    closeCloudModal(true);
+    renderAll();
+    showToast(`Imported ${items.length} items from backup`, 'success');
+    await pushToCloud();
+  };
 
   document.getElementById('importBackupInput')?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
       const text = await file.text();
-      const { items, dismissedCatalogIds } = parseBackupImport(text);
-      const ok = await confirmDialog({
-        title: `Restore ${items.length} Items from Backup?`,
-        message: 'This merges the backup into your current workspace without losing existing items.',
-        confirmLabel: 'Import Backup',
-      });
-      if (!ok) return;
-
-      const byId = new Map(state.items.map((i) => [i.id, i]));
-      for (const item of items) {
-        byId.set(item.id, item);
+      const parsed = JSON.parse(text);
+      if (isEncryptedPayload(parsed)) {
+        openBackupCryptoModal({
+          title: 'Decrypt Backup Archive',
+          subtitle: 'This backup is encrypted with AES-256-GCM. Enter its password to restore.',
+          submitLabel: 'Decrypt & Restore',
+          onSubmit: async (password) => {
+            const decrypted = await decryptPayload(parsed, password, { roomId: 'folio-backup' });
+            closeBackupCryptoModal(true);
+            await applyImportedBackup(decrypted);
+          },
+        });
+      } else {
+        await applyImportedBackup(parsed);
       }
-      state.items = sanitizeItemsList(Array.from(byId.values()));
-      state.dismissedCatalogIds = Array.from(new Set([...(state.dismissedCatalogIds || []), ...dismissedCatalogIds]));
-      closeCloudModal(true);
-      renderAll();
-      showToast(`Imported ${items.length} items from backup`, 'success');
-      await pushToCloud();
     } catch (err) {
-      showToast(err?.message || 'Failed to import backup file', 'error', 4500);
+      showToast(err?.message || 'Failed to parse backup file', 'error', 4500);
     }
   });
 
   document.getElementById('cloudForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
+    const provider = getSelectedProviderDraft();
     const newKey = (document.getElementById('syncKeyInput')?.value || '').trim();
+    const ghToken = (document.getElementById('githubTokenInput')?.value || '').trim();
+    const rawGhGist = (document.getElementById('githubGistIdInput')?.value || '').trim();
     const rawFb = (document.getElementById('firebaseUrlInput')?.value || '').trim();
+    const fbAuth = (document.getElementById('firebaseAuthInput')?.value || '').trim();
+    const rawCustomUrl = (document.getElementById('customSyncUrlInput')?.value || '').trim();
+    const customToken = (document.getElementById('customSyncTokenInput')?.value || '').trim();
     const rawGdUrl = (document.getElementById('gdriveUrlInput')?.value || '').trim();
     const newGdSec = (document.getElementById('gdriveSecretInput')?.value || '').trim();
     const newPass = document.getElementById('e2eePassphraseInput')?.value || '';
     const newRem = Boolean(document.getElementById('e2eeRememberCheck')?.checked);
+    const autoLockMinutes = Number(document.getElementById('autoLockSelect')?.value || 0);
 
     if (!newKey) {
-      showToast('Cloud Sync Room Key cannot be empty', 'error');
+      showToast('Workspace Room Key cannot be empty', 'error');
       return;
     }
-
+    if (provider === SYNC_PROVIDERS.GITHUB && !ghToken) {
+      showToast('GitHub Personal Access Token (gist scope) is required for GitHub Gist sync', 'error');
+      return;
+    }
+    const safeGistId = sanitizeGistId(rawGhGist);
+    if (rawGhGist && safeGistId === null) {
+      showToast('GitHub Gist ID must be a valid hexadecimal ID', 'error');
+      return;
+    }
     const safeFb = sanitizeFirebaseUrl(rawFb);
-    if (rawFb && safeFb === null) {
-      showToast('Firebase URL must start with https://', 'error');
+    if (provider === SYNC_PROVIDERS.FIREBASE && !safeFb) {
+      showToast('Firebase Realtime DB URL must start with https://', 'error');
       return;
     }
-
+    const safeCustom = sanitizeCustomSyncUrl(rawCustomUrl);
+    if (provider === SYNC_PROVIDERS.CUSTOM && !safeCustom) {
+      showToast('Custom Sync Endpoint must use https://', 'error');
+      return;
+    }
     const safeGd = sanitizeGdriveUrl(rawGdUrl);
     if (rawGdUrl && safeGd === null) {
       showToast('Apps Script URL must be https://script.google.com/...', 'error');
@@ -1563,28 +2117,38 @@ function bindEventListeners() {
 
     closeCloudModal(true);
     const res = await updateSyncConfiguration({
+      syncProvider: provider,
       syncKey: newKey,
+      githubToken: ghToken,
+      githubGistId: safeGistId || '',
       firebaseUrl: safeFb || '',
+      firebaseAuthToken: fbAuth,
+      customSyncUrl: safeCustom || '',
+      customSyncToken: customToken,
       gdriveUrl: safeGd || '',
       gdriveSecret: newGdSec,
       e2eePassphrase: newPass,
       e2eeRemember: newRem,
+      autoLockMinutes,
     });
 
     if (res.roomChanged) {
-      showToast(`Switched to workspace "${newKey.slice(0, 24)}"`, 'success');
+      showToast(`Connected to workspace "${newKey.slice(0, 22)}"`, 'success');
     } else if (res.encryptionChanged) {
-      showToast(newPass ? 'End-to-End Encryption enabled (AES-256-GCM)' : 'Encryption disabled (Standard Sync)', 'success');
+      showToast(
+        newPass ? 'End-to-End Encryption enabled (AES-256-GCM + AAD)' : 'Encryption disabled (Standard Sync)',
+        'success'
+      );
     } else {
-      showToast('Cloud sync settings saved', 'success');
+      showToast('Workspace settings saved', 'success');
     }
   });
 
-  // E2EE Unlock Modal
-  document.getElementById('closeUnlockModalBtn')?.addEventListener('click', () => closeUnlockModal());
+  // Vault Lock / E2EE Unlock Screen
   document.getElementById('openSettingsFromUnlockBtn')?.addEventListener('click', () => {
+    state.manualVaultLocked = false;
     closeUnlockModal(true);
-    openCloudModal();
+    openCloudModal('sync');
   });
   document.getElementById('unlockForm')?.addEventListener('submit', async (e) => {
     e.preventDefault();
@@ -1596,21 +2160,19 @@ function bindEventListeners() {
     try {
       await unlockEncryptedWorkspace(pass, remember);
       closeUnlockModal(true);
-      showToast('Workspace unlocked with AES-256-GCM', 'success');
+      showToast('Vault unlocked with AES-256-GCM', 'success');
     } catch {
       if (errEl) {
-        errEl.textContent = 'Incorrect passphrase. Please try again.';
+        errEl.textContent = 'Incorrect passphrase. Please verify and try again.';
         errEl.classList.remove('hidden');
       }
     }
   });
-
-  // Hydrate any dynamic icons injected during init
-  const addEpBtn = document.getElementById('playlistAddEpBtn');
-  if (addEpBtn && !addEpBtn.querySelector('svg')) {
-    addEpBtn.innerHTML = `${icon('upload', 'icon icon--xs')}<span>Upload Videos</span>`;
-  }
 }
 
 registerServiceWorker();
-document.addEventListener('DOMContentLoaded', initApp);
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', () => { initApp(); });
+} else {
+  initApp();
+}

@@ -1,13 +1,22 @@
 /**
- * Pure domain logic for items, folders, ordering, trash retention, filtering,
+ * Pure domain logic for items, folders, ordering, sorting, trash retention,
+ * full-text search, 3-way conflict merging with tombstones, episode progress,
  * cycle-safe traversal, HTML auto-title extraction, and workspace backup import/export.
  */
 import { APP_CONFIG } from './config.js';
-import { ITEM_TYPES, TRASH_VIEW_ID } from './constants.js';
+import {
+  ITEM_TYPES,
+  TRASH_VIEW_ID,
+  STARRED_VIEW_ID,
+  RECENT_VIEW_ID,
+  SORT_MODES,
+} from './constants.js';
 import {
   generateSecureId,
   sanitizeColor,
   sanitizeItemsList,
+  sanitizePurgedIds,
+  sanitizeTags,
 } from './security.js';
 
 /**
@@ -43,7 +52,50 @@ export function extractHtmlTitle(htmlCode) {
 }
 
 /**
- * Format timestamp in consistent en-US short format (Rule 9).
+ * Strip tags/scripts/styles from HTML to obtain searchable plain text.
+ * @param {string} html
+ * @returns {string}
+ */
+export function extractPlainTextFromHtml(html) {
+  if (!html || typeof html !== 'string') return '';
+  return html
+    .replace(/<script\b[^>]*>[\s\S]*?<\/script\s*>/gi, ' ')
+    .replace(/<style\b[^>]*>[\s\S]*?<\/style\s*>/gi, ' ')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+/**
+ * Find a compact matching text excerpt around `query` inside a note's body text.
+ * @param {object} item
+ * @param {string} query
+ * @returns {string}
+ */
+export function findSearchSnippet(item, query) {
+  const q = String(query || '').trim().toLowerCase();
+  if (!q || !item) return '';
+  const source = item.markdownContent
+    ? String(item.markdownContent).replace(/[#*`>_~[\]()]/g, ' ').replace(/\s+/g, ' ').trim()
+    : item.htmlContent
+      ? extractPlainTextFromHtml(item.htmlContent)
+      : '';
+  if (!source) return '';
+  const idx = source.toLowerCase().indexOf(q);
+  if (idx === -1) return '';
+  const start = Math.max(0, idx - 36);
+  const end = Math.min(source.length, idx + q.length + 74);
+  return `${start > 0 ? '…' : ''}${source.slice(start, end).trim()}${end < source.length ? '…' : ''}`;
+}
+
+/**
+ * Format timestamp in consistent en-US short format (Rule 10).
  * @param {number} ts
  * @returns {string}
  */
@@ -60,7 +112,75 @@ export function formatShortDate(ts) {
 }
 
 /**
- * Compare two sibling items using user's manual custom order (Rule 11).
+ * Format seconds into `MM:SS` or `H:MM:SS` for video timestamps & bookmarks.
+ * @param {number} sec
+ * @returns {string}
+ */
+export function formatDurationSeconds(sec) {
+  const total = Math.max(0, Math.floor(Number(sec) || 0));
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
+}
+
+/**
+ * Non-destructive render-time formatter that makes raw snake_case filenames
+ * (e.g. `video_01_monotonie_schranken_und_das_monotoniekriterium`) readable
+ * without EVER mutating stored `episode.title` (strictly honors Rule 8).
+ * @param {string} rawTitle
+ * @returns {string}
+ */
+export function formatEpisodeDisplayTitle(rawTitle) {
+  const str = String(rawTitle || '').trim();
+  if (!str) return 'Untitled Episode';
+  // Only humanize clear snake_case filename patterns (contains underscores, no spaces)
+  if (!str.includes('_') || str.includes(' ')) return str;
+  const stripped = str.replace(/^(?:video|ep|episode|teil|folge)[_-]*0*\d+[a-z]?[_-]+/i, '');
+  const base = stripped || str;
+  return base
+    .split('_')
+    .filter(Boolean)
+    .map((word, idx) => {
+      const low = word.toLowerCase();
+      if (/^(ieee|sql|jpa|cpu|ram|utf|ascii|x86|db|dbs2|gdi|ii|iii|iv)$/i.test(low)) {
+        return low.toUpperCase();
+      }
+      if (idx > 0 && /^(und|der|die|das|im|in|von|zu|mit|fuer|für|am|an|auf|aus|vs|des|dem|den|zum|zur|ein|eine)$/.test(low)) {
+        return low;
+      }
+      return low.charAt(0).toUpperCase() + low.slice(1);
+    })
+    .join(' ');
+}
+
+/**
+ * Compute aggregate watch progress for a Video Series playlist.
+ * @param {object} playlist
+ * @returns {{ watchedCount: number, totalCount: number, percent: number }}
+ */
+export function computePlaylistProgress(playlist) {
+  const eps = Array.isArray(playlist?.episodes) ? playlist.episodes : [];
+  const totalCount = eps.length;
+  if (totalCount === 0) return { watchedCount: 0, totalCount: 0, percent: 0 };
+  let watchedCount = 0;
+  for (const ep of eps) {
+    if (ep.completed) {
+      watchedCount++;
+    } else if (ep.durationSec > 0 && ep.watchedSec >= ep.durationSec * 0.9) {
+      watchedCount++;
+    }
+  }
+  return {
+    watchedCount,
+    totalCount,
+    percent: Math.round((watchedCount / totalCount) * 100),
+  };
+}
+
+/**
+ * Compare two sibling items using user's manual custom order (Rule 12).
  * Folders and files are sorted together without forced grouping.
  */
 export function compareByCustomOrder(a, b) {
@@ -72,7 +192,29 @@ export function compareByCustomOrder(a, b) {
 }
 
 /**
- * Compute `order` for a newly created item so it appears FIRST in its folder (Rule 11).
+ * Sort visible items according to the selected sort mode (defaults to Manual Order per Rule 12).
+ * @param {object[]} list
+ * @param {string} [sortMode=SORT_MODES.MANUAL]
+ * @returns {object[]}
+ */
+export function sortItemsByMode(list, sortMode = SORT_MODES.MANUAL) {
+  const copy = [...list];
+  if (sortMode === SORT_MODES.UPDATED) {
+    return copy.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+  }
+  if (sortMode === SORT_MODES.CREATED) {
+    return copy.sort((a, b) => (b.createdAt || b.updatedAt || 0) - (a.createdAt || a.updatedAt || 0));
+  }
+  if (sortMode === SORT_MODES.NAME) {
+    return copy.sort((a, b) =>
+      String(a.name || '').localeCompare(String(b.name || ''), undefined, { numeric: true, sensitivity: 'base' })
+    );
+  }
+  return copy.sort(compareByCustomOrder);
+}
+
+/**
+ * Compute `order` for a newly created item so it appears FIRST in its folder (Rule 12).
  */
 export function getNextFirstOrder(items, parentId) {
   const siblings = items.filter((i) => !i.deletedAt && i.parentId === parentId);
@@ -100,8 +242,10 @@ export function reorderSiblingItemsInList(items, draggedId, targetId) {
 
   const [moved] = siblings.splice(fromIdx, 1);
   siblings.splice(toIdx, 0, moved);
+  const now = Date.now();
   siblings.forEach((item, idx) => {
     item.order = idx;
+    item.updatedAt = Math.max(now, item.updatedAt || 0);
   });
   return true;
 }
@@ -123,8 +267,10 @@ export function stepSiblingOrderInList(items, itemId, delta) {
 
   const [moved] = siblings.splice(idx, 1);
   siblings.splice(newIdx, 0, moved);
+  const now = Date.now();
   siblings.forEach((it, i) => {
     it.order = i;
+    it.updatedAt = Math.max(now, it.updatedAt || 0);
   });
   return true;
 }
@@ -207,20 +353,40 @@ export function countDirectChildren(items, folderId) {
 }
 
 /**
- * Consistent type metadata for cards, trash, delete prompts, and list view.
- * Fixes playlist items being mislabeled as "HTML".
+ * Collect all unique tags used across active workspace items, ordered by frequency.
+ * @param {object[]} items
+ * @returns {Array<{ tag: string, count: number }>}
  */
-export function getItemTypeMeta(type) {
+export function collectWorkspaceTags(items) {
+  const counts = new Map();
+  for (const item of items || []) {
+    if (item.deletedAt || !Array.isArray(item.tags)) continue;
+    for (const tag of item.tags) {
+      counts.set(tag, (counts.get(tag) || 0) + 1);
+    }
+  }
+  return Array.from(counts.entries())
+    .map(([tag, count]) => ({ tag, count }))
+    .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+}
+
+/**
+ * Consistent type metadata for cards, trash, delete prompts, and list view.
+ */
+export function getItemTypeMeta(type, item = null) {
   switch (type) {
     case ITEM_TYPES.FOLDER:
-      return { badge: 'FOLDER', singular: 'folder (and all items inside it)', shortLabel: 'Folder', icon: 'folder', tone: 'amber' };
+      return { badge: 'FOLDER', singular: 'folder (and all items inside it)', shortLabel: 'Folder', icon: 'folder', tone: 'brass' };
     case ITEM_TYPES.PLAYLIST:
-      return { badge: 'VIDEOS', singular: 'video series', shortLabel: 'Video Series', icon: 'play-circle', tone: 'purple' };
+      return { badge: 'VIDEOS', singular: 'video series', shortLabel: 'Video Series', icon: 'play-circle', tone: 'amethyst' };
     case ITEM_TYPES.LINK:
-      return { badge: 'LINK', singular: 'link', shortLabel: 'Link', icon: 'external-link', tone: 'emerald' };
+      return { badge: 'LINK', singular: 'reference link', shortLabel: 'Link', icon: 'external-link', tone: 'sage' };
     case ITEM_TYPES.FILE:
     default:
-      return { badge: 'HTML', singular: 'HTML note', shortLabel: 'HTML Note', icon: 'file-code-2', tone: 'sky' };
+      if (item?.noteFormat === 'markdown') {
+        return { badge: 'NOTE', singular: 'study note', shortLabel: 'Study Note', icon: 'file-text', tone: 'cobalt' };
+      }
+      return { badge: 'HTML', singular: 'HTML note', shortLabel: 'HTML Note', icon: 'file-code-2', tone: 'cobalt' };
   }
 }
 
@@ -247,37 +413,113 @@ export function computePurgedTrash(items, now = Date.now()) {
 }
 
 /**
- * Merge local unsynced mutations with remote snapshot (only invoked when `hasPendingPush === true`).
- * Preserves the newer version per item ID and respects explicit permanent dismissals.
+ * Merge episode lists when two devices concurrently updated the same playlist:
+ * unions episodes by ID/URL, preserves highest watch progress and merged bookmarks.
  */
-export function mergeItemLists(localItems, remoteItems, dismissedIds = []) {
-  const dismissedSet = new Set(dismissedIds || []);
+function mergePlaylistEpisodes(localEps = [], remoteEps = []) {
+  const byKey = new Map();
+  const keyOf = (ep) => ep.url || ep.id;
+
+  for (const ep of remoteEps) {
+    byKey.set(keyOf(ep), { ...ep });
+  }
+  for (const ep of localEps) {
+    const k = keyOf(ep);
+    const existing = byKey.get(k);
+    if (!existing) {
+      byKey.set(k, { ...ep });
+    } else {
+      const mergedBookmarksMap = new Map();
+      for (const bm of [...(existing.bookmarks || []), ...(ep.bookmarks || [])]) {
+        mergedBookmarksMap.set(bm.id, bm);
+      }
+      const bookmarks = Array.from(mergedBookmarksMap.values()).sort((a, b) => a.timeSec - b.timeSec);
+      byKey.set(k, {
+        ...existing,
+        ...ep,
+        watchedSec: Math.max(existing.watchedSec || 0, ep.watchedSec || 0) || undefined,
+        durationSec: Math.max(existing.durationSec || 0, ep.durationSec || 0) || undefined,
+        completed: Boolean(existing.completed || ep.completed) || undefined,
+        ...(bookmarks.length > 0 ? { bookmarks } : {}),
+      });
+    }
+  }
+  return Array.from(byKey.values());
+}
+
+/**
+ * Merge local unsynced mutations with remote snapshot (invoked ONLY when `hasPendingPush === true`).
+ * Supports BOTH legacy 3rd-arg `dismissedIds: string[]` AND full 3-way merge options:
+ * `{ dismissedIds, dirtyIds, purgedIds }`.
+ * - Permanently purged tombstones (`purgedIds`) NEVER resurrect deleted items.
+ * - Untouched local items removed remotely stay deleted when `dirtyIds` is provided.
+ * - Concurrent playlist edits union episodes cleanly.
+ */
+export function mergeItemLists(localItems, remoteItems, dismissedOrOpts = []) {
+  const isOpts = dismissedOrOpts && !Array.isArray(dismissedOrOpts) && typeof dismissedOrOpts === 'object';
+  const dismissedSet = new Set(isOpts ? (dismissedOrOpts.dismissedIds || []) : (dismissedOrOpts || []));
+  const dirtySet = isOpts && dismissedOrOpts.dirtyIds ? new Set(dismissedOrOpts.dirtyIds) : null;
+  const purgedMap = isOpts && dismissedOrOpts.purgedIds ? dismissedOrOpts.purgedIds : {};
+
+  const isPurged = (item) => {
+    if (!item || !item.id) return true;
+    if (dismissedSet.has(item.id)) return true;
+    const purgedAt = Number(purgedMap[item.id]) || 0;
+    return purgedAt > 0 && purgedAt >= (item.updatedAt || 0);
+  };
+
+  const remoteById = new Map();
   const byId = new Map();
 
   for (const item of remoteItems || []) {
-    if (!dismissedSet.has(item.id)) {
+    if (!isPurged(item)) {
+      remoteById.set(item.id, item);
       byId.set(item.id, item);
     }
   }
+
   for (const item of localItems || []) {
-    if (dismissedSet.has(item.id)) continue;
+    if (isPurged(item)) continue;
     const existing = byId.get(item.id);
-    if (!existing || (item.updatedAt || 0) >= (existing.updatedAt || 0)) {
+    if (!existing) {
+      // If we track dirtyIds and this item was NOT locally touched yet vanished remotely, honor remote purge!
+      if (dirtySet && dirtySet.size > 0 && !dirtySet.has(item.id)) {
+        continue;
+      }
       byId.set(item.id, item);
+      continue;
+    }
+
+    const localIsDirty = dirtySet ? dirtySet.has(item.id) : true;
+    if (localIsDirty && (item.updatedAt || 0) >= (existing.updatedAt || 0)) {
+      if (item.type === ITEM_TYPES.PLAYLIST && existing.type === ITEM_TYPES.PLAYLIST) {
+        byId.set(item.id, {
+          ...item,
+          episodes: mergePlaylistEpisodes(item.episodes, existing.episodes),
+        });
+      } else {
+        byId.set(item.id, item);
+      }
     }
   }
+
   return Array.from(byId.values());
 }
 
 /**
- * Filter items for the current folder, Trash view, search query, and type chip filter.
- * Null-safe and searches playlist episode titles as well.
+ * Filter items for the current folder, Starred/Recent/Trash views, search query, type filter, and tag filter.
+ * Includes full-text search inside HTML/Markdown study notes, tags, URLs, and playlist episode titles.
  */
-export function filterVisibleItems(items, { currentFolderId, searchQuery = '', typeFilter = 'all' }) {
+export function filterVisibleItems(
+  items,
+  { currentFolderId, searchQuery = '', typeFilter = 'all', tagFilter = '' }
+) {
   const isTrash = currentFolderId === TRASH_VIEW_ID;
+  const isStarred = currentFolderId === STARRED_VIEW_ID;
+  const isRecent = currentFolderId === RECENT_VIEW_ID;
   const query = String(searchQuery || '').trim().toLowerCase();
+  const activeTag = String(tagFilter || '').trim().toLowerCase();
 
-  // Build active folder lookup so orphaned items (whose parent no longer exists) remain accessible at Root
   const activeFolderIds = new Set(
     items.filter((i) => !i.deletedAt && i.type === ITEM_TYPES.FOLDER).map((i) => i.id)
   );
@@ -288,8 +530,23 @@ export function filterVisibleItems(items, { currentFolderId, searchQuery = '', t
     if (name.includes(query)) return true;
     if (item.icon && String(item.icon).toLowerCase().includes(query)) return true;
     if (item.url && String(item.url).toLowerCase().includes(query)) return true;
+    if (Array.isArray(item.tags) && item.tags.some((t) => String(t).toLowerCase().includes(query))) {
+      return true;
+    }
     if (item.type === ITEM_TYPES.PLAYLIST && Array.isArray(item.episodes)) {
-      return item.episodes.some((ep) => String(ep.title || '').toLowerCase().includes(query));
+      return item.episodes.some((ep) =>
+        String(ep.title || '').toLowerCase().includes(query) ||
+        formatEpisodeDisplayTitle(ep.title).toLowerCase().includes(query) ||
+        (Array.isArray(ep.bookmarks) && ep.bookmarks.some((bm) => String(bm.note || '').toLowerCase().includes(query)))
+      );
+    }
+    if (item.type === ITEM_TYPES.FILE) {
+      if (item.markdownContent && String(item.markdownContent).toLowerCase().includes(query)) {
+        return true;
+      }
+      if (item.htmlContent && extractPlainTextFromHtml(item.htmlContent).toLowerCase().includes(query)) {
+        return true;
+      }
     }
     return false;
   };
@@ -302,13 +559,23 @@ export function filterVisibleItems(items, { currentFolderId, searchQuery = '', t
 
     if (item.deletedAt) return false;
     if (typeFilter && typeFilter !== 'all' && item.type !== typeFilter) return false;
+    if (activeTag) {
+      const hasTag = Array.isArray(item.tags) && item.tags.some((t) => String(t).toLowerCase() === activeTag);
+      if (!hasTag) return false;
+    }
 
     if (query) {
       return matchesQuery(item);
     }
 
+    if (isStarred) {
+      return Boolean(item.pinned);
+    }
+    if (isRecent) {
+      return item.type !== ITEM_TYPES.FOLDER && Boolean(item.lastOpenedAt || item.updatedAt);
+    }
+
     if (currentFolderId === null) {
-      // Root displays root items + any orphaned active items whose parent vanished
       return item.parentId === null || !activeFolderIds.has(item.parentId);
     }
     return item.parentId === currentFolderId;
@@ -346,33 +613,44 @@ export function getSortedEpisodes(playlist) {
   });
 }
 
+function normalizeParentId(parentId) {
+  if (!parentId || parentId === TRASH_VIEW_ID || parentId === STARRED_VIEW_ID || parentId === RECENT_VIEW_ID) {
+    return null;
+  }
+  return parentId;
+}
+
 /**
  * Construct a new Folder item with preserved `createdAt` and first-position `order`.
  */
-export function createFolderItem(items, { parentId, name, color, icon }) {
+export function createFolderItem(items, { parentId, name, color, icon, tags = [] }) {
   const now = Date.now();
-  const safeParent = parentId === TRASH_VIEW_ID ? null : parentId;
-  return {
+  const safeParent = normalizeParentId(parentId);
+  const cleanTags = sanitizeTags(tags);
+  const item = {
     id: generateSecureId('fld'),
     parentId: safeParent,
     type: ITEM_TYPES.FOLDER,
     name: String(name || 'New Folder').trim(),
-    color: sanitizeColor(color, '#ff5733'),
+    color: sanitizeColor(color, '#c8a464'),
     icon: typeof icon === 'string' ? icon : '',
     htmlContent: '',
     order: getNextFirstOrder(items, safeParent),
     createdAt: now,
     updatedAt: now,
   };
+  if (cleanTags.length > 0) item.tags = cleanTags;
+  return item;
 }
 
 /**
- * Construct a new HTML File item with preserved `createdAt` and first-position `order`.
+ * Construct a new HTML or Markdown Study Note item with preserved `createdAt` and first-position `order`.
  */
-export function createFileItem(items, { parentId, name, htmlContent }) {
+export function createFileItem(items, { parentId, name, htmlContent, markdownContent, noteFormat, tags = [] }) {
   const now = Date.now();
-  const safeParent = parentId === TRASH_VIEW_ID ? null : parentId;
-  return {
+  const safeParent = normalizeParentId(parentId);
+  const cleanTags = sanitizeTags(tags);
+  const item = {
     id: generateSecureId('fil'),
     parentId: safeParent,
     type: ITEM_TYPES.FILE,
@@ -384,15 +662,22 @@ export function createFileItem(items, { parentId, name, htmlContent }) {
     createdAt: now,
     updatedAt: now,
   };
+  if (noteFormat === 'markdown' && typeof markdownContent === 'string') {
+    item.noteFormat = 'markdown';
+    item.markdownContent = markdownContent;
+  }
+  if (cleanTags.length > 0) item.tags = cleanTags;
+  return item;
 }
 
 /**
  * Construct a new Link item with preserved `createdAt` and first-position `order`.
  */
-export function createLinkItem(items, { parentId, name, url }) {
+export function createLinkItem(items, { parentId, name, url, tags = [] }) {
   const now = Date.now();
-  const safeParent = parentId === TRASH_VIEW_ID ? null : parentId;
-  return {
+  const safeParent = normalizeParentId(parentId);
+  const cleanTags = sanitizeTags(tags);
+  const item = {
     id: generateSecureId('lnk'),
     parentId: safeParent,
     type: ITEM_TYPES.LINK,
@@ -402,15 +687,18 @@ export function createLinkItem(items, { parentId, name, url }) {
     createdAt: now,
     updatedAt: now,
   };
+  if (cleanTags.length > 0) item.tags = cleanTags;
+  return item;
 }
 
 /**
  * Construct a new Video Series (Playlist) item with preserved `createdAt` and first-position `order`.
  */
-export function createPlaylistItem(items, { parentId, name }) {
+export function createPlaylistItem(items, { parentId, name, tags = [] }) {
   const now = Date.now();
-  const safeParent = parentId === TRASH_VIEW_ID ? null : parentId;
-  return {
+  const safeParent = normalizeParentId(parentId);
+  const cleanTags = sanitizeTags(tags);
+  const item = {
     id: generateSecureId('vid'),
     parentId: safeParent,
     type: ITEM_TYPES.PLAYLIST,
@@ -420,33 +708,70 @@ export function createPlaylistItem(items, { parentId, name }) {
     createdAt: now,
     updatedAt: now,
   };
+  if (cleanTags.length > 0) item.tags = cleanTags;
+  return item;
+}
+
+/**
+ * Duplicate a non-folder workspace item cleanly with a fresh CSPRNG ID and `createdAt`.
+ * @param {object[]} items
+ * @param {object} source
+ * @returns {object | null}
+ */
+export function duplicateWorkspaceItem(items, source) {
+  if (!source || source.type === ITEM_TYPES.FOLDER) return null;
+  const now = Date.now();
+  const prefix = source.type === ITEM_TYPES.FILE ? 'fil' : source.type === ITEM_TYPES.LINK ? 'lnk' : 'vid';
+  const clone = {
+    ...source,
+    id: generateSecureId(prefix),
+    name: `${source.name} (Copy)`,
+    order: getNextFirstOrder(items, source.parentId),
+    createdAt: now,
+    updatedAt: now,
+  };
+  delete clone.deletedAt;
+  if (Array.isArray(source.tags)) clone.tags = [...source.tags];
+  if (source.type === ITEM_TYPES.PLAYLIST && Array.isArray(source.episodes)) {
+    clone.episodes = source.episodes
+      .filter((ep) => ep.storage !== 'idb')
+      .map((ep) => ({ ...ep, id: generateSecureId('ep') }));
+  }
+  return clone;
 }
 
 /**
  * Build a portable, versioned JSON workspace backup payload.
  */
-export function buildBackupExport(items, dismissedCatalogIds = []) {
+export function buildBackupExport(items, dismissedCatalogIds = [], purgedIds = {}) {
   return {
     app: APP_CONFIG.appName,
-    schemaVersion: 2,
+    schemaVersion: 3,
     exportedAt: new Date().toISOString(),
     itemCount: items.length,
     dismissedCatalogIds: Array.isArray(dismissedCatalogIds) ? dismissedCatalogIds : [],
+    purgedIds: sanitizePurgedIds(purgedIds),
     items,
   };
 }
 
 /**
- * Parse and strictly sanitize a workspace backup JSON file.
- * @param {string} jsonText
- * @returns {{ items: object[], dismissedCatalogIds: string[] }}
+ * Parse and strictly sanitize a workspace backup JSON object or string.
+ * @param {string | object} jsonInput
+ * @returns {{ items: object[], dismissedCatalogIds: string[], purgedIds: Record<string, number> }}
  */
-export function parseBackupImport(jsonText) {
+export function parseBackupImport(jsonInput) {
   let parsed;
-  try {
-    parsed = JSON.parse(jsonText);
-  } catch {
-    throw new Error('Invalid JSON file. Please select a valid Study Notes backup.');
+  if (typeof jsonInput === 'string') {
+    try {
+      parsed = JSON.parse(jsonInput);
+    } catch {
+      throw new Error('Invalid JSON file. Please select a valid Folio workspace backup.');
+    }
+  } else if (jsonInput && typeof jsonInput === 'object') {
+    parsed = jsonInput;
+  } else {
+    throw new Error('Invalid backup input.');
   }
 
   const rawItems = Array.isArray(parsed)
@@ -463,6 +788,7 @@ export function parseBackupImport(jsonText) {
   const dismissedCatalogIds = Array.isArray(parsed?.dismissedCatalogIds)
     ? parsed.dismissedCatalogIds.filter((x) => typeof x === 'string' && x.trim())
     : [];
+  const purgedIds = sanitizePurgedIds(parsed?.purgedIds);
 
-  return { items: sanitized, dismissedCatalogIds };
+  return { items: sanitized, dismissedCatalogIds, purgedIds };
 }

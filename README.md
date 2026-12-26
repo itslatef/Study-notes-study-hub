@@ -1,76 +1,77 @@
-# Study Notes — Cloud Study Workspace (PWA)
+# Folio — Knowledge & Lecture Vault
 
-A zero-dependency, offline-first, end-to-end encrypted Progressive Web App for organizing university folders, interactive HTML study notes, video lecture series, and study links across desktop, tablet, and mobile devices.
+An offline-first, zero-dependency, end-to-end encrypted Progressive Web App built for organizing academic collections, writing structured Markdown & interactive HTML study notes, and mastering recorded lecture series across desktop, tablet, and mobile devices.
 
 ---
 
-## Key Capabilities
+## Core Capabilities
 
-- **Zero-Build Native ES Modules & 100% Offline PWA**: No external CSS/icon runtime CDNs (`cdn.tailwindcss.com` and unpinned icon scripts removed). All styles, SVG icons, and application modules precache via `sw.js` for instant launch and full offline use.
-- **Zero-Knowledge End-to-End Encryption (Optional AES-256-GCM)**: Client-side encryption using native Web Crypto API (`PBKDF2-SHA256`, 250,000 iterations + `AES-256-GCM` with per-snapshot random salt & 96-bit IV). Plaintext never leaves the browser when enabled.
-- **Defense-in-Depth XSS & Sandbox Isolation**:
-  - Card thumbnail previews strip `<script>` tags and run inside strictly locked `sandbox=""` iframes (`referrerpolicy="no-referrer"`).
-  - Fullscreen HTML lesson viewer runs inside `sandbox="allow-scripts allow-forms allow-popups allow-popups-to-escape-sandbox"` (strictly without `allow-same-origin`) so interactive notes (KaTeX, MathJax, Canvas, quizzes) work smoothly while having zero access to parent storage, credentials, or DOM.
-  - Strict `http:`/`https:` URL allowlisting, 6-digit hex CSS color validation, trusted `ntfy.sh` attachment origin verification, and cycle-safe remote schema sanitization.
-- **Resilient Cross-Device Cloud Sync**:
-  - Serialized push queue prevents concurrent `PUT` race conditions.
-  - Real-time Server-Sent Events (SSE) with self-echo suppression and exponential backoff reconnection.
-  - Multi-candidate `ntfy.sh` attachment fallback survives 3-hour attachment expiration.
-  - Safe room switching preserves local data and never overwrites a destination room.
-  - Optional Firebase Realtime Database and isolated Google Drive Apps Script 3× parallel video uploader.
-- **Rich Study UX**:
-  - Iconic color-coded folders with watermarks, manual drag-and-drop & `Before`/`After` ordering, recursive collapsible sidebar tree, Grid & List view toggle, type filter chips, and debounced full-text search (including video episode titles).
-  - Drag-and-drop `.html` file import, built-in sandboxed HTML preview tab, and 1-click `.html` download.
-  - Fullscreen Video Series player (YouTube, Google Drive, Vimeo, direct `.mp4`, and offline IndexedDB blobs) with playback speed selector (`0.75×`–`2×`), episode search, Add URL / Edit Episode, and strictly no autoplay.
-  - 7-day Trash with automatic IndexedDB video blob garbage collection, plus full portable JSON Backup Export/Import.
+- **Executive Swiss-Editorial Design System (Dual Theme)**: Handcrafted Obsidian Dark and Alabaster Paper Light themes with zero external runtime CDNs, crisp inline vector iconography, bespoke geometric branding, and disciplined responsive ergonomics.
+- **Zero-Knowledge Security & Vault Architecture**:
+  - **AES-256-GCM + AAD (`sn-e2ee-v2`)**: Client-side encryption using the native Web Crypto API (`PBKDF2-SHA256`, 310,000 iterations) with Additional Authenticated Data binding envelope headers and room identity to prevent metadata tampering and cross-room replay.
+  - **Non-Extractable Device Key Protection**: Remembered vault passphrases are wrapped by a non-extractable `CryptoKey` (`extractable: false`) inside IndexedDB `vault_keys` — zero plaintext passphrases ever sit in `localStorage`.
+  - **Vault Lock & Idle Auto-Lock**: One-click screen lock plus configurable idle timeout (5 / 15 / 30 min) behind a full-viewport lock screen.
+  - **Defense-in-Depth Isolation**: Strict Content Security Policy (`CSP`), `sandbox=""` + script-stripped note thumbnails, isolated fullscreen lesson viewer without `allow-same-origin`, 15 MB payload size ceiling before parsing, prototype-pollution guards, and cycle-safe remote schema sanitization.
+- **Multi-Provider, Conflict-Safe Cloud Sync Engine**:
+  - **4 Native Sync Backends**: Instant `ntfy.sh` Live SSE Relay (with proactive 3-hour attachment auto-renewal keepalive), **Permanent GitHub Private Gist** (zero expiry, versioned), **Authenticated Firebase Realtime DB**, and **Custom HTTPS Bearer REST**.
+  - **True 3-Way Merge**: Strict async operation mutex, local `dirtyIds` tracking, and 30-day `purgedIds` tombstones prevent concurrent races and deleted-item resurrection.
+  - **Sync Telemetry & Recovery**: Live Sync Health diagnostics, attachment expiry countdown, event log, rate-limit exponential backoff, and manual snapshot push recovery.
+- **Complete Study & Knowledge Productivity Suite**:
+  - **Dual-Mode Note Studio**: Built-in 100% offline Markdown compiler (headings, checklists, tables, fenced code blocks, callouts, math typography, 4 starter templates, and live split preview) alongside raw interactive HTML authoring, Print/PDF export, and drag-and-drop `.html` / `.md` / `.txt` import.
+  - **Pro Video Learning Studio**: Ordered multi-source lecture player (YouTube, Vimeo, Google Drive, direct `.mp4`, offline IndexedDB blobs) with watch progress tracking, automatic pause-safe resume (never autoplays), timestamped Study Bookmarks, Picture-in-Picture, playback speed (`0.75×`–`2×`), and full keyboard controls.
+  - **Command Palette (`⌘K`) & Full-Text Search**: Instant search across folders, note titles, note body text (with excerpts), tags, links, video series, and individual episodes.
+  - **Organization & Focus**: Starred/Pinned items, Recent Activity, custom tags, manual drag-and-drop + sort modes, duplication, 7-day Trash with automatic video blob garbage collection, integrated Focus Pomodoro Timer, and Standard + AES-256-GCM Encrypted JSON Backups.
 
 ---
 
 ## Project Architecture
 
 ```text
-├── index.html            # Semantic accessible shell (zero inline scripts)
+├── index.html            # Strict-CSP semantic shell (zero inline scripts)
 ├── manifest.json         # PWA manifest
+├── favicon.svg           # Bespoke geometric Folio emblem
+├── icon-192.png / 512    # Supersampled PWA application icons
 ├── sw.js                 # Same-origin offline-first Service Worker
 ├── videos-catalog.json   # Optional permanent video series catalog
 ├── css/
-│   ├── tokens.css        # Design system tokens
-│   └── app.css           # Responsive OLED dark workspace stylesheet
+│   ├── tokens.css        # Obsidian Dark & Alabaster Light design tokens
+│   └── app.css           # Architectural responsive workspace stylesheet
 ├── js/
 │   ├── config.js         # White-label & deployment configuration
-│   ├── constants.js      # Palette, icons, item types, catalog aliases
-│   ├── icons.js          # Self-contained SVG icon registry
-│   ├── security.js       # Escaping, URL/color validators, cycle-safe schema sanitizer
-│   ├── crypto.js         # Web Crypto AES-256-GCM + PBKDF2-SHA256 engine
-│   ├── storage.js        # Singleton IndexedDB + safe storage + blob GC
-│   ├── state.js          # Reactive state, scrubbed #sync= ingestion, sessionStorage nav
-│   ├── items.js          # Pure domain logic, ordering, trash, backup import/export
-│   ├── sync.js           # Push queue, ntfy/Firebase adapters, SSE, catalog sync
-│   ├── uploader.js       # 3x parallel Google Drive Apps Script bridge
-│   ├── main.js           # App bootstrap, keyboard shortcuts, delegated events
-│   └── ui/               # Modular UI renderers (toast, sidebar, breadcrumbs, grid, modals, viewer, playlist)
+│   ├── constants.js      # Archival mineral palette, emblems, views, providers
+│   ├── icons.js          # Self-contained vector SVG icon registry
+│   ├── security.js       # Escaping, URL/payload/prototype guards, schema sanitizer
+│   ├── crypto.js         # Web Crypto AES-256-GCM + AAD (v2) & device key wrapper
+│   ├── storage.js        # Singleton IndexedDB v3 (state, video blobs, vault keys)
+│   ├── state.js          # Reactive state, scrubbed #sync= ingestion, dirty/tombstones
+│   ├── markdown.js       # Offline XSS-safe Markdown compiler & academic templates
+│   ├── items.js          # 3-way merge, full-text search, sorting, progress, backup
+│   ├── sync.js           # Mutex sync engine (ntfy, GitHub Gist, Firebase, Custom HTTPS)
+│   ├── uploader.js       # 3× parallel Google Drive Apps Script bridge
+│   ├── main.js           # App bootstrap, auto-lock, shortcuts, delegated events
+│   └── ui/               # Modular UI (toast, sidebar, breadcrumbs, grid, viewer, playlist, palette, timer, modals)
 └── tests/
-    └── unit.test.mjs     # Built-in Node.js unit & security test suite
+    └── unit.test.mjs     # Automated Node.js unit, security, crypto & sync tests
 ```
 
 ---
 
 ## White-Label / Commercial Deployment Checklist
 
-Before shipping to external buyers or deploying as a multi-tenant public product:
+Before shipping to external buyers or deploying as a multi-tenant commercial product:
 
 1. Edit [`js/config.js`](js/config.js):
    - Set `defaultSyncKey: ''` so every new customer automatically generates a unique 128-bit CSPRNG private room key (`sn-<32-hex>`).
    - Set `catalogUrls: []` and `catalogSyncKeys: []` to disable personal lecture video auto-cataloging.
-   - Update `appName` and `appSubtitle` for your brand.
-2. Deploy the static directory to GitHub Pages, Cloudflare Pages, Netlify, Vercel, or any HTTPS static host (Web Crypto API and Service Workers require HTTPS or `localhost`).
-3. Recommend users set an **End-to-End Encryption Passphrase** under **Cloud Sync, Security & Backup** for private zero-knowledge cloud sync.
+   - Customize `appName` and `appSubtitle` if rebranding.
+2. Deploy the static files to GitHub Pages, Cloudflare Pages, Netlify, Vercel, or any HTTPS static host (Web Crypto API and Service Workers require HTTPS or `localhost`).
+3. Advise customers to configure either **GitHub Private Gist**, **Authenticated Firebase RTDB**, or **Custom HTTPS REST** paired with an **AES-256-GCM Vault Passphrase** under **Workspace Settings & Vault** for permanent zero-knowledge cloud persistence.
 
 ---
 
 ## Verification & Testing
 
-Run syntax checks and the automated Node.js unit/security test suite (Node.js 20+, zero `npm install` required):
+Run syntax checks and the automated Node.js unit/security/crypto test suite (Node.js 20+, zero `npm install` required):
 
 ```bash
 for f in sw.js js/*.js js/ui/*.js; do node --check "$f"; done
@@ -79,6 +80,7 @@ node --test tests/unit.test.mjs
 
 ### Keyboard Shortcuts
 
-- `/` or `Ctrl+K` (`Cmd+K`): Focus search bar
-- `Esc`: Close active modal, menu, HTML viewer, video player, selection mode, or clear search
-- `Alt+←` / `Alt+→`: Previous / Next episode in Video Series player
+- `⌘K` / `Ctrl+K`: Open Command Palette (full-text search, episode jump & quick actions)
+- `/`: Focus toolbar search bar
+- `Esc`: Close active modal, menu, viewer, video player, selection mode, or clear search
+- Video Learning Studio: `Space` play/pause · `←`/`→` (`J`/`L`) seek ±10s · `B` add timestamp bookmark · `M` mute · `Alt+←`/`Alt+→` prev/next episode
